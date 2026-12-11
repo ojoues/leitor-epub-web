@@ -66,6 +66,7 @@ let tocItems = [];
 let saveLocationTimer = null;
 let currentSelection = null; // { cfiRange, text, sectionHref }
 let annotationsCache = [];
+let appliedAnnotations = []; // snapshot of what is currently drawn in the book (for removal)
 let vocabCache = [];
 let xrayCache = [];
 let activeToolTab = 'lookup';
@@ -656,9 +657,24 @@ async function ensureBookDataLoaded() {
 }
 
 function annotationClassName(a) { return a.type === 'highlight' ? 'hl-annotation' : 'note-annotation'; }
+function removeAnnotationFromRendition(cfiRange) {
+  if (!rendition || !cfiRange) return;
+  // epub.js Annotations has remove(cfiRange, type) but no removeAll().
+  // Calling a non-existent removeAll() silently left the mark drawn in the book.
+  try {
+    if (typeof rendition.annotations?.remove === 'function') {
+      rendition.annotations.remove(cfiRange, 'highlight');
+    }
+  } catch { /* ignore */ }
+}
 function applyAnnotationsToRendition() {
   if (!rendition) return;
-  try { rendition.annotations.removeAll(); } catch { /* ignore */ }
+  // Remove everything drawn previously (including just-deleted annotations),
+  // then re-add only the annotations that still exist.
+  for (const prev of (appliedAnnotations || [])) {
+    removeAnnotationFromRendition(prev?.cfiRange);
+  }
+  appliedAnnotations = annotationsCache.map((a) => ({ id: a.id, cfiRange: a.cfiRange, type: a.type }));
   for (const a of annotationsCache) {
     if (!a.cfiRange) continue;
     if (a.type === 'highlight') {
@@ -751,8 +767,11 @@ async function addNoteFromSelection() {
 }
 
 async function removeAnnotation(id) {
+  const deleted = annotationsCache.find((a) => a.id === id) || null;
   await deleteAnnotation(id);
   annotationsCache = annotationsCache.filter(a => a.id !== id);
+  // Remove directly from the book rendering right away, then refresh the rest
+  removeAnnotationFromRendition(deleted?.cfiRange);
   applyAnnotationsToRendition();
   renderAnnotations();
   showToast('Anotação removida.', 'success');
@@ -1879,6 +1898,7 @@ async function destroyCurrentBook() {
   currentLocationsReady = false;
   tocItems = [];
   annotationsCache = [];
+  appliedAnnotations = [];
   vocabCache = [];
   xrayCache = [];
   currentSelection = null;
