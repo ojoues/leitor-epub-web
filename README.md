@@ -47,7 +47,10 @@ Aplicação web completa para leitura de arquivos `.epub` diretamente no navegad
 - Atalhos de teclado.
 - Mensagens de erro/sucesso (toasts).
 - Lista de livros recentes na tela inicial (reabertura rápida).
-- Menu ao selecionar texto: Dicionário/Smart Lookup, X-Ray, Wikipédia, nota, destaque colorido, busca no livro, tradução, compartilhamento e reporte de erro de conteúdo.
+- Opções ao selecionar texto em botão hambúrguer (Dicionário, Traduzir, Destacar, Nota, Wikipédia, Compartilhar), uma abaixo da outra.
+- Destaque no estilo Kindle: ao selecionar o texto, aparecem 6 bolinhas de cores para escolher a marcação.
+- Textura sutil de papel de livro ao fundo de todos os temas (incluindo dentro do livro).
+- Favicon profissional (SVG/ICO/PNG + manifest) e ícone de livro aberto nos botões de abrir EPUB.
 - Notas e destaques salvos localmente por livro (também aplicados na renderização do livro).
 - Construtor de vocabulário (palavras consultadas, com modo flashcards).
 - Painel de ferramentas (Consulta / Notas / Vocabulário / X-Ray) acessível pelos botões de busca e ferramentas na barra superior.

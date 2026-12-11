@@ -85,6 +85,7 @@ const dom = {
   btnCloseToc: $('btn-close-toc'),
   btnAppearance: $('btn-appearance'),
   btnCloseAppearance: $('btn-close-appearance'),
+  btnSelectionToggle: $('btn-selection-toggle'),
   btnFullscreen: $('btn-fullscreen'),
   tocPanel: $('toc-panel'),
   appearancePanel: $('appearance-panel'),
@@ -502,29 +503,63 @@ function setToolTab(tab) {
 }
 
 function hideSelectionMenu() {
-  if (!dom.selectionMenu) return;
-  dom.selectionMenu.classList.remove('is-visible');
-  dom.selectionMenu.setAttribute('aria-hidden', 'true');
+  if (dom.selectionMenu) {
+    dom.selectionMenu.classList.remove('is-visible');
+    dom.selectionMenu.setAttribute('aria-hidden', 'true');
+  }
+  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'false');
+  hideKindleHighlightBar();
+}
+function positionKindleHighlightBar(centerX, topY) {
+  const bar = dom.highlightColors;
+  if (!bar) return;
+  const w = bar.offsetWidth || 252;
+  const h = bar.offsetHeight || 52;
+  let left = clamp(centerX - w / 2, 8, Math.max(8, window.innerWidth - w - 8));
+  let top = topY - h - 12;
+  if (top < 70) top = topY + 36;
+  top = clamp(top, 70, Math.max(70, window.innerHeight - h - 8));
+  bar.style.left = `${left}px`;
+  bar.style.top = `${top}px`;
+  bar.style.right = 'auto';
+}
+function showKindleHighlightBar(centerX, topY) {
+  const bar = dom.highlightColors;
+  if (!bar) return;
+  bar.classList.add('is-visible');
+  bar.setAttribute('aria-hidden', 'false');
+  if (typeof centerX === 'number' && typeof topY === 'number') {
+    positionKindleHighlightBar(centerX, topY);
+  } else if (currentSelection && typeof currentSelection.anchorX === 'number') {
+    positionKindleHighlightBar(currentSelection.anchorX, currentSelection.anchorY || 120);
+  } else {
+    positionKindleHighlightBar(Math.min(window.innerWidth - 140, window.innerWidth / 2), 130);
+  }
+}
+function hideKindleHighlightBar() {
   dom.highlightColors?.classList.remove('is-visible');
+  dom.highlightColors?.setAttribute('aria-hidden', 'true');
 }
 function showSelectionMenuForContents(contents) {
-  if (!currentSelection || !dom.selectionMenu) return;
+  // Kindle-style: on selection show only the floating color dots near the
+  // selected text. The full options list stays behind the hamburger button.
+  if (!dom.highlightColors || !currentSelection) return;
   try {
-    const sel = contents.window.getSelection();
-    if (!sel || sel.rangeCount === 0) return;
-    const range = sel.getRangeAt(0);
-    const rect = range.getBoundingClientRect();
-    const iframe = contents.document.defaultView.frameElement;
-    const frameRect = iframe ? iframe.getBoundingClientRect() : { top: 0, left: 0, right: 0, bottom: 0, width: 0 };
-    const top = frameRect.top + rect.top - 10;
-    const left = frameRect.left + rect.left + Math.min(rect.width, 120);
-    dom.selectionMenu.style.top = `${Math.max(70, top - 46)}px`;
-    dom.selectionMenu.style.left = `${Math.min(window.innerWidth - 340, Math.max(8, left - 160))}px`;
-    dom.selectionMenu.classList.add('is-visible');
-    dom.selectionMenu.setAttribute('aria-hidden', 'false');
-  } catch (e) {
-    console.warn('Não foi possível posicionar menu de seleção:', e);
-  }
+    const sel = contents?.window?.getSelection?.() || contents?.document?.getSelection?.();
+    const range = sel?.rangeCount ? sel.getRangeAt(0) : null;
+    const rect = range?.getBoundingClientRect?.();
+    const iframe = contents?.document?.defaultView?.frameElement;
+    const frameRect = iframe?.getBoundingClientRect?.();
+    if (rect && frameRect) {
+      const cx = frameRect.left + rect.left + rect.width / 2;
+      const topY = frameRect.top + rect.top;
+      currentSelection.anchorX = cx;
+      currentSelection.anchorY = topY;
+      showKindleHighlightBar(cx, topY);
+      return;
+    }
+  } catch { /* fall through to stored/fallback anchor */ }
+  showKindleHighlightBar();
 }
 
 function getSelectionContext() {
@@ -1040,26 +1075,18 @@ async function handleSelectionAction(action) {
     case 'note':
       await addNoteFromSelection();
       break;
-    case 'highlight':
-      // show colors
-      dom.highlightColors?.classList.toggle('is-visible');
+    case 'highlight': {
+      // Show the Kindle-style color dots near the selection
+      const wasVisible = dom.highlightColors?.classList.contains('is-visible');
+      hideSelectionMenu();
+      if (!wasVisible) showKindleHighlightBar();
       break;
-    case 'search':
-      if (!text) return showToast('Selecione um trecho.', 'error');
-      dom.bookSearchInput.value = text;
-      await searchInBook(text);
-      break;
+    }
     case 'translate':
       openTranslateForText(text);
       break;
     case 'share':
       await shareSelection();
-      break;
-    case 'report':
-      await reportContentError();
-      break;
-    case 'xray':
-      showXRayForSelection();
       break;
     default:
       break;
@@ -1241,6 +1268,11 @@ function applyAppChromeTheme() {
   document.body.classList.toggle('app-high-contrast', !!settings.highContrast);
 }
 
+function paperTextureUrl() {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(#n)' opacity='0.06'/></svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
 function getReaderStylesheet() {
   const { bg, text } = getActiveColors();
   const fontFamily = settings.fontFamily || DEFAULT_SETTINGS.fontFamily;
@@ -1261,9 +1293,11 @@ function getReaderStylesheet() {
   return {
     'html': {
       'background': `${bg} !important`,
+      'background-image': `${paperTextureUrl()} !important`,
     },
     'body': {
       'background': `${bg} !important`,
+      'background-image': `${paperTextureUrl()} !important`,
       'color': `${text} !important`,
       'font-family': `${fontFamily} !important`,
       'font-size': `${fontSize}px !important`,
@@ -1375,6 +1409,7 @@ function applyInlineBodyStyles(contents) {
   const margin = clamp(Number(settings.margin) || 48, 16, 120);
   const body = doc.body;
   body.style.background = bg;
+  body.style.backgroundImage = paperTextureUrl();
   body.style.color = text;
   body.style.paddingLeft = margin + 'px';
   body.style.paddingRight = margin + 'px';
@@ -2401,6 +2436,17 @@ function wireEvents() {
   dom.btnAppearance.addEventListener('click', () => toggleSidebar('appearance'));
   dom.btnCloseAppearance.addEventListener('click', () => setSidebarOpen('appearance', false));
 
+  // Selection menu toggle (hamburger): options are stacked vertically, one below another
+  if (dom.btnSelectionToggle) {
+    dom.btnSelectionToggle.addEventListener('click', () => {
+      const open = dom.selectionMenu.classList.contains('is-visible');
+      dom.selectionMenu.classList.toggle('is-visible', !open);
+      dom.selectionMenu.setAttribute('aria-hidden', open ? 'true' : 'false');
+      dom.btnSelectionToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
+      if (!open) hideKindleHighlightBar();
+    });
+  }
+
   // Home
   if (dom.btnHome) {
     dom.btnHome.addEventListener('click', async () => {
@@ -2650,11 +2696,20 @@ function wireEvents() {
     await handleSelectionAction(btn.dataset.action);
   });
 
+  // Kindle-style highlight dots (floating palette)
+  dom.highlightColors?.addEventListener('mousedown', (e) => e.preventDefault());
+  dom.highlightColors?.addEventListener('click', async (e) => {
+    const hl = e.target.closest('[data-hl]');
+    if (hl) await addHighlight(hl.dataset.hl);
+  });
+
   dom.modalClose?.addEventListener('click', closeModal);
   dom.modalOverlay?.addEventListener('click', (e) => { if (e.target === dom.modalOverlay) closeModal(); });
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('#selection-menu')) return;
+    if (e.target.closest('#highlight-colors')) return;
+    if (e.target.closest('#btn-selection-toggle')) return;
     if (e.target.closest('.modal-overlay')) return;
     if (!e.target.closest('#viewer-wrap') && !e.target.closest('.nav-arrow')) hideSelectionMenu();
   });
