@@ -94,6 +94,7 @@ const dom = {
   progressPercent: $('progress-percent'),
   progressLocation: $('progress-location'),
   readerFooter: $('reader-footer'),
+  readerFooterWrap: $('reader-footer-wrap'),
   readerLoading: $('reader-loading'),
   dropOverlay: $('drop-overlay'),
   toastContainer: $('toast-container'),
@@ -698,7 +699,19 @@ async function handleRemoveFont(fontId) {
 function showReaderUI(hasBook) {
   dom.emptyState.classList.toggle('is-hidden', hasBook);
   dom.readerFrame.classList.toggle('is-visible', hasBook);
-  dom.readerFooter.classList.toggle('is-visible', hasBook);
+  dom.readerFooterWrap.classList.toggle('is-visible', hasBook);
+  dom.readerFooterWrap.setAttribute('aria-hidden', hasBook ? 'false' : 'true');
+  if (!hasBook) dom.readerFooterWrap.classList.remove('is-peek-visible');
+}
+
+function setProgressBarPeek(visible) {
+  if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
+  dom.readerFooterWrap.classList.toggle('is-peek-visible', !!visible);
+}
+
+function toggleProgressBarPeek() {
+  if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
+  dom.readerFooterWrap.classList.toggle('is-peek-visible');
 }
 
 function setBookMeta({ title, author, coverUrl }) {
@@ -909,6 +922,13 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   rendition.hooks.content.register((contents) => {
     injectFontsIntoContents(contents);
     applyInlineBodyStyles(contents);
+    try {
+      contents.document.addEventListener('click', (e) => {
+        // Don't toggle when clicking links inside the book
+        if (e.target && e.target.closest && e.target.closest('a')) return;
+        window.dispatchEvent(new CustomEvent('reader:page-click'));
+      });
+    } catch { /* ignore */ }
   });
 
   // Apply appearance before displaying
@@ -1490,6 +1510,20 @@ function wireEvents() {
   // When focus enters viewer frame, keep it focusable
   dom.viewerWrap.addEventListener('click', () => {
     dom.readerFrame.focus({ preventScroll: true });
+  });
+
+  // Toggle progress bar on click/tap in the reading area
+  window.addEventListener('reader:page-click', () => {
+    toggleProgressBarPeek();
+  });
+  dom.readerStage.addEventListener('click', (e) => {
+    if (e.target.closest('.nav-arrow')) return;
+    if (e.target.closest('.reader-footer-wrap')) return;
+    if (e.target.closest('button')) return;
+    if (e.target.closest('a')) return;
+    if (e.target.closest('input')) return;
+    if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
+    toggleProgressBarPeek();
   });
 }
 

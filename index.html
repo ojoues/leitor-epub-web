@@ -121,25 +121,28 @@
           </div>
         </div>
 
-        <footer class="reader-footer" id="reader-footer">
-          <div class="footer-left">
-            <button class="text-btn" id="btn-prev-chapter" aria-label="Capítulo anterior" title="Capítulo anterior">
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
-              <span>Capítulo</span>
-            </button>
-          </div>
-          <div class="footer-center">
-            <span class="progress-label" id="progress-percent">0%</span>
-            <input type="range" id="progress-slider" class="progress-slider" min="0" max="1000" value="0" step="1" aria-label="Progresso de leitura" disabled />
-            <span class="progress-location" id="progress-location">—</span>
-          </div>
-          <div class="footer-right">
-            <button class="text-btn" id="btn-next-chapter" aria-label="Próximo capítulo" title="Próximo capítulo">
-              <span>Capítulo</span>
-              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="13 7 18 12 13 17"/><polyline points="6 7 11 12 6 17"/></svg>
-            </button>
-          </div>
-        </footer>
+        <div class="reader-footer-wrap" id="reader-footer-wrap" aria-hidden="true">
+          <div class="reader-footer-peek" id="reader-footer-peek" aria-label="Mostrar barra de progresso"></div>
+          <footer class="reader-footer" id="reader-footer">
+            <div class="footer-left">
+              <button class="text-btn" id="btn-prev-chapter" aria-label="Capítulo anterior" title="Capítulo anterior">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+                <span>Capítulo</span>
+              </button>
+            </div>
+            <div class="footer-center">
+              <span class="progress-label" id="progress-percent">0%</span>
+              <input type="range" id="progress-slider" class="progress-slider" min="0" max="1000" value="0" step="1" aria-label="Progresso de leitura" disabled />
+              <span class="progress-location" id="progress-location">—</span>
+            </div>
+            <div class="footer-right">
+              <button class="text-btn" id="btn-next-chapter" aria-label="Próximo capítulo" title="Próximo capítulo">
+                <span>Capítulo</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="13 7 18 12 13 17"/><polyline points="6 7 11 12 6 17"/></svg>
+              </button>
+            </div>
+          </footer>
+        </div>
       </main>
 
       <!-- Appearance Sidebar -->

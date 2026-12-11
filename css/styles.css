@@ -663,18 +663,57 @@ input[type="color"]:focus-visible {
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-/* Footer */
+/* Footer (progress bar) - hidden until hover/click */
+.reader-footer-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: none;
+  pointer-events: none;
+}
+.reader-footer-wrap.is-visible {
+  display: block;
+}
+/* Invisible hover zone at the bottom edge to reveal the bar */
+.reader-footer-peek {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 28px;
+  pointer-events: auto;
+  background: transparent;
+}
 .reader-footer {
   min-height: 54px;
-  padding: 8px 24px;
-  display: none;
+  padding: 10px 24px;
+  display: flex;
   align-items: center;
   gap: 16px;
-  background: var(--app-surface);
+  background: color-mix(in srgb, var(--app-surface) 96%, transparent);
   border-top: 1px solid var(--app-border);
-  z-index: 10;
+  box-shadow: 0 -6px 20px rgba(0,0,0,0.06);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  transform: translateY(calc(100% - 8px));
+  opacity: 0;
+  transition: transform 220ms ease, opacity 220ms ease;
+  pointer-events: none;
 }
-.reader-footer.is-visible { display: flex; }
+.reader-footer-wrap:hover .reader-footer,
+.reader-footer-wrap:focus-within .reader-footer,
+.reader-footer-wrap.is-peek-visible .reader-footer {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+/* When hovering the peek zone area, also show */
+.reader-footer-wrap:hover .reader-footer-peek,
+.reader-footer-wrap.is-peek-visible .reader-footer-peek {
+  height: 100%;
+}
 .footer-left, .footer-right {
   flex: 0 0 120px;
   display: flex;
