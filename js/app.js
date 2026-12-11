@@ -1739,14 +1739,43 @@ function showReaderUI(hasBook) {
   if (!hasBook) dom.readerFooterWrap.classList.remove('is-peek-visible');
 }
 
+function isFinePointerDevice() {
+  try {
+    return window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
+  } catch {
+    return false;
+  }
+}
+
 function setProgressBarPeek(visible) {
   if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
+  // Desktop with mouse: bar is hover-only, click must not pin it open
+  if (isFinePointerDevice()) return;
   dom.readerFooterWrap.classList.toggle('is-peek-visible', !!visible);
 }
 
 function toggleProgressBarPeek() {
   if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
+  // Desktop: clicking the reading area does not show/hide the progress bar;
+  // it appears only while hovering the bottom area (CSS :hover).
+  if (isFinePointerDevice()) return;
   dom.readerFooterWrap.classList.toggle('is-peek-visible');
+}
+
+function syncMobileBrowserOffset() {
+  let offset = 0;
+  try {
+    const supportsDvh = !!window.CSS?.supports?.('height: 100dvh');
+    const vv = window.visualViewport;
+    const isFullscreen = !!document.fullscreenElement;
+    // With dvh support the layout already tracks the visible viewport, so
+    // no extra offset is needed. Fallback (no dvh): lift the footer by the
+    // part of the layout viewport covered by the browser bar.
+    if (!supportsDvh && vv && !isFullscreen) {
+      offset = Math.max(0, Math.round(window.innerHeight - (vv.height + vv.offsetTop)));
+    }
+  } catch { /* ignore */ }
+  document.documentElement.style.setProperty('--mobile-browser-offset', `${offset}px`);
 }
 
 function setBookMeta({ title, author, coverUrl }) {
@@ -2679,6 +2708,7 @@ function wireEvents() {
   const onResize = debounce(() => {
     applySpread();
     syncBackdrop();
+    syncMobileBrowserOffset();
     if (dom.selectionMenu?.classList.contains('is-visible')) {
       positionSelectionMenuBesideHighlightBar();
     }
@@ -2688,6 +2718,10 @@ function wireEvents() {
     }
   }, 150);
   window.addEventListener('resize', onResize);
+  // Mobile browser bar show/hide and fullscreen changes affect the footer position
+  window.visualViewport?.addEventListener('resize', syncMobileBrowserOffset);
+  document.addEventListener('fullscreenchange', syncMobileBrowserOffset);
+  syncMobileBrowserOffset();
 
   // When focus enters viewer frame, keep it focusable
   dom.viewerWrap.addEventListener('click', () => {

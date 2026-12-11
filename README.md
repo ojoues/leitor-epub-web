@@ -9,7 +9,7 @@ Aplicação web completa para leitura de arquivos `.epub` diretamente no navegad
 - Renderização do conteúdo do livro no navegador (capítulos, imagens e estilos internos do EPUB).
 - Sumário (TOC) com navegação por capítulos/seções.
 - Navegação por página anterior/próxima e por capítulo anterior/próximo.
-- Barra de progresso com percentual e indicador de localização (oculta por padrão; aparece ao passar o mouse na área inferior ou ao clicar/tocar na área de leitura).
+- Barra de progresso com percentual e indicador de localização (oculta por padrão; no desktop aparece apenas ao passar o mouse na área inferior, no mobile aparece ao tocar na área de leitura e fica acima da barra do navegador fora da tela cheia).
 - Salvamento automático da posição de leitura por livro (retoma ao reabrir o mesmo livro).
 - Exibição de título, autor e capa (quando disponíveis nos metadados).
 
