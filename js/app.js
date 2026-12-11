@@ -2079,24 +2079,60 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
     injectFontsIntoContents(contents);
     applyInlineBodyStyles(contents);
     try {
+      const getPageSelection = () => {
+        const sel = contents.window?.getSelection?.();
+        return sel && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0;
+      };
+      // Swipe (touch drag) to turn pages on mobile: swipe left = next,
+      // swipe right = previous. Side tap zones were removed (they conflicted
+      // with tap behaviour); long-press selection is untouched because a
+      // selection in progress at touch-down suppresses the swipe.
+      let swipeStart = null;
+      let swipeConsumedAt = 0;
+      const onSwipeStart = (x, y) => {
+        swipeStart = { x, y, t: Date.now(), hadSelection: getPageSelection() };
+      };
+      const onSwipeEnd = (x, y) => {
+        if (!swipeStart) return;
+        const start = swipeStart;
+        swipeStart = null;
+        if (start.hadSelection) return;
+        if (Date.now() - start.t > 800) return;
+        const dx = x - start.x;
+        const dy = y - start.y;
+        const w = contents.window?.innerWidth || contents.document.documentElement?.clientWidth || 0;
+        const threshold = Math.min(80, Math.max(40, w * 0.1));
+        if (Math.abs(dx) < threshold) return;
+        if (Math.abs(dx) < Math.abs(dy) * 1.6) return;
+        swipeConsumedAt = Date.now();
+        if (dx < 0) goNext(); else goPrev();
+      };
+      if ('PointerEvent' in contents.window) {
+        contents.document.addEventListener('pointerdown', (e) => {
+          if (e.pointerType === 'mouse') return;
+          onSwipeStart(e.clientX, e.clientY);
+        }, { passive: true });
+        contents.document.addEventListener('pointerup', (e) => {
+          if (e.pointerType === 'mouse') return;
+          onSwipeEnd(e.clientX, e.clientY);
+        }, { passive: true });
+      } else {
+        contents.document.addEventListener('touchstart', (e) => {
+          const t = e.changedTouches?.[0];
+          if (t) onSwipeStart(t.clientX, t.clientY);
+        }, { passive: true });
+        contents.document.addEventListener('touchend', (e) => {
+          const t = e.changedTouches?.[0];
+          if (t) onSwipeEnd(t.clientX, t.clientY);
+        }, { passive: true });
+      }
       contents.document.addEventListener('click', (e) => {
         // Don't toggle when clicking links inside the book
         if (e.target && e.target.closest && e.target.closest('a')) return;
-        const sel = contents.window?.getSelection?.();
-        const hasSelection = sel && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0;
-        if (!hasSelection) {
-          // Side tap zones turn the page (this replaces the invisible mobile
-          // arrow overlays, which blocked long-press selection near edges).
-          // A click only fires for a tap, not for a long-press selection.
-          const w = contents.document.documentElement?.clientWidth || contents.window?.innerWidth || 0;
-          const x = e.clientX || 0;
-          if (w > 0 && x < w * 0.18) {
-            goPrev();
-          } else if (w > 0 && x > w * 0.82) {
-            goNext();
-          } else {
-            window.dispatchEvent(new CustomEvent('reader:page-click'));
-          }
+        // A swipe already turned the page; swallow its trailing click
+        if (Date.now() - swipeConsumedAt < 450) return;
+        if (!getPageSelection()) {
+          window.dispatchEvent(new CustomEvent('reader:page-click'));
           window.dispatchEvent(new CustomEvent('reader:selection-clear'));
         }
       });

@@ -1524,9 +1524,9 @@ input[type="color"]:focus-visible {
     background: transparent;
     color: transparent;
     box-shadow: none;
-    /* Do not intercept touches: page-turn taps on the side zones are handled
-       by the click handler inside the book, so long-press text selection
-       near the edges works (the invisible arrows used to block it). */
+    /* Do not intercept touches: pages turn by swiping inside the book, so
+       long-press text selection near the edges works (the invisible arrows
+       used to block it). */
     pointer-events: none;
   }
   .nav-arrow:hover,
