@@ -1200,6 +1200,7 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
     try {
       rendition.getContents().forEach((contents) => {
         injectFontsIntoContents(contents);
+        applyInlineBodyStyles(contents);
       });
     } catch { /* ignore */ }
     if (section?.href) updateActiveToc(section.href);
@@ -1214,26 +1215,41 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
     handleKeydown(event);
   });
 
+  // Make reader visible before display so epub.js can calculate layout correctly.
+  showReaderUI(true);
+  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
   // Restore position
   const saved = findSavedPosition(currentBookId, file);
   const startCfi = saved?.cfi || undefined;
 
+  let displayed = false;
   try {
-    await rendition.display(startCfi);
+    if (startCfi) {
+      await rendition.display(startCfi);
+      displayed = true;
+    }
   } catch (err) {
     console.warn('Falha ao restaurar posição por CFI, tentando href/início:', err);
-    if (saved?.href) {
-      try {
-        await rendition.display(saved.href);
-      } catch {
-        await rendition.display();
-      }
-    } else {
-      await rendition.display();
+  }
+
+  if (!displayed && saved?.href) {
+    try {
+      await rendition.display(saved.href);
+      displayed = true;
+    } catch (err) {
+      console.warn('Falha ao restaurar posição por href:', err);
     }
   }
 
-  showReaderUI(true);
+  if (!displayed) {
+    await rendition.display();
+  }
+
+  // Force a resize after display to avoid blank rendering on some mobile/layout cases.
+  try { rendition.resize(); } catch { /* ignore */ }
+  setTimeout(() => { try { rendition?.resize(); } catch { /* ignore */ } }, 120);
+
   setLoading(false);
   dom.progressSlider.disabled = false;
 
@@ -1807,6 +1823,7 @@ function wireEvents() {
 
   // Persist reading position on exit/tab hide
   window.addEventListener('beforeunload', saveCurrentPositionNow);
+  window.addEventListener('pagehide', saveCurrentPositionNow);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') saveCurrentPositionNow();
   });
