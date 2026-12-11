@@ -86,7 +86,6 @@ const dom = {
   btnCloseToc: $('btn-close-toc'),
   btnAppearance: $('btn-appearance'),
   btnCloseAppearance: $('btn-close-appearance'),
-  btnSelectionToggle: $('btn-selection-toggle'),
   btnSelectionMenuInline: $('btn-selection-menu-inline'),
   btnFullscreen: $('btn-fullscreen'),
   tocPanel: $('toc-panel'),
@@ -509,7 +508,6 @@ function hideSelectionMenu() {
     dom.selectionMenu.classList.remove('is-visible');
     dom.selectionMenu.setAttribute('aria-hidden', 'true');
   }
-  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'false');
   dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'false');
   hideKindleHighlightBar();
 }
@@ -517,7 +515,6 @@ function closeSelectionMenuOnly() {
   if (!dom.selectionMenu) return;
   dom.selectionMenu.classList.remove('is-visible');
   dom.selectionMenu.setAttribute('aria-hidden', 'true');
-  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'false');
   dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'false');
 }
 function positionSelectionMenuBesideHighlightBar() {
@@ -557,7 +554,6 @@ function openSelectionMenuBesideHighlightBar() {
   }
   dom.selectionMenu.classList.add('is-visible');
   dom.selectionMenu.setAttribute('aria-hidden', 'false');
-  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'true');
   dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'true');
   positionSelectionMenuBesideHighlightBar();
 }
@@ -1351,7 +1347,8 @@ function applyAppChromeTheme() {
 }
 
 function paperTextureUrl() {
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='120' height='120' filter='url(#n)' opacity='0.06'/></svg>`;
+  // Paper-grain texture (Kindle-like sheet): fine grain + faint horizontal/vertical fibres.
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#n)' opacity='0.1'/><filter id='h'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#h)' opacity='0.06'/><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='0.22 0.012' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#v)' opacity='0.04'/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
@@ -1376,10 +1373,14 @@ function getReaderStylesheet() {
     'html': {
       'background': `${bg} !important`,
       'background-image': `${paperTextureUrl()} !important`,
+      'background-repeat': 'repeat !important',
+      'background-size': '240px 240px !important',
     },
     'body': {
       'background': `${bg} !important`,
       'background-image': `${paperTextureUrl()} !important`,
+      'background-repeat': 'repeat !important',
+      'background-size': '240px 240px !important',
       'color': `${text} !important`,
       'font-family': `${fontFamily} !important`,
       'font-size': `${fontSize}px !important`,
@@ -1492,6 +1493,8 @@ function applyInlineBodyStyles(contents) {
   const body = doc.body;
   body.style.background = bg;
   body.style.backgroundImage = paperTextureUrl();
+  body.style.backgroundRepeat = 'repeat';
+  body.style.backgroundSize = '240px 240px';
   body.style.color = text;
   body.style.paddingLeft = margin + 'px';
   body.style.paddingRight = margin + 'px';
@@ -2548,11 +2551,6 @@ function wireEvents() {
   dom.btnAppearance.addEventListener('click', () => toggleSidebar('appearance'));
   dom.btnCloseAppearance.addEventListener('click', () => setSidebarOpen('appearance', false));
 
-  // Selection menu toggle (hamburger): options stacked vertically, shown beside the color dots
-  if (dom.btnSelectionToggle) {
-    dom.btnSelectionToggle.addEventListener('click', () => toggleSelectionMenu());
-  }
-
   // Home
   if (dom.btnHome) {
     dom.btnHome.addEventListener('click', async () => {
@@ -2830,7 +2828,6 @@ function wireEvents() {
   document.addEventListener('click', (e) => {
     if (e.target.closest('#selection-menu')) return;
     if (e.target.closest('#highlight-colors')) return;
-    if (e.target.closest('#btn-selection-toggle')) return;
     if (e.target.closest('.modal-overlay')) return;
     if (!e.target.closest('#viewer-wrap') && !e.target.closest('.nav-arrow')) hideSelectionMenu();
   });
