@@ -621,13 +621,19 @@ function ensureFontOptionExists(value) {
   if (!value) return;
   const exists = Array.from(dom.fontFamily.options).some((opt) => opt.value === value);
   if (exists) return;
-  // If it's an imported font that was removed, fall back.
-  // Otherwise add a temporary option (e.g. custom font family from previous session not loaded yet)
-  const imported = getFontByFamilyValue(value);
-  if (!imported) {
-    // Unknown font value (maybe removed). Fallback to default.
-    settings.fontFamily = DEFAULT_SETTINGS.fontFamily;
-  }
+
+  // Keep the saved selection even if the imported font hasn't been loaded into the list yet.
+  // Add a temporary option so the select reflects the saved preference.
+  const group = dom.importedFontsOptgroup;
+  if (!group) return;
+  const placeholder = group.querySelector('[data-placeholder]');
+  if (placeholder) placeholder.hidden = true;
+
+  const temp = document.createElement('option');
+  temp.value = value;
+  temp.textContent = 'Fonte salva (carregando...)';
+  temp.dataset.tempFont = 'true';
+  group.appendChild(temp);
 }
 
 /* ===========================================
@@ -1659,14 +1665,9 @@ async function init() {
     await loadSavedFonts();
     refreshFontSelect();
     renderImportedFontsList();
-    // If the saved font family was an imported one that no longer exists, reset it
-    const currentFamily = settings.fontFamily;
-    const isKnown = Array.from(dom.fontFamily.options).some((o) => o.value === currentFamily);
-    if (!isKnown) {
-      settings.fontFamily = DEFAULT_SETTINGS.fontFamily;
-      syncControls();
-      persistSettings();
-    }
+    // Re-sync after fonts are available so the saved font selection is preserved.
+    syncControls();
+    applyAppearance();
   } catch (err) {
     console.error('Erro ao carregar fontes salvas:', err);
     showFontMessage('Não foi possível carregar as fontes salvas.', 'error');
