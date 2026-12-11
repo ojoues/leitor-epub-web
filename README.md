@@ -1,0 +1,135 @@
+# Leitor EPUB Web
+
+Aplicação web completa para leitura de arquivos `.epub` diretamente no navegador, com foco em personalização visual da leitura, persistência de preferências e funcionamento local (sem backend).
+
+## Recursos
+
+### Leitura
+- Abertura de arquivos `.epub` por seletor de arquivo ou arrastar e soltar.
+- Renderização do conteúdo do livro no navegador (capítulos, imagens e estilos internos do EPUB).
+- Sumário (TOC) com navegação por capítulos/seções.
+- Navegação por página anterior/próxima e por capítulo anterior/próximo.
+- Barra de progresso com percentual e indicador de localização.
+- Salvamento automático da posição de leitura por livro (retoma ao reabrir o mesmo livro).
+- Exibição de título, autor e capa (quando disponíveis nos metadados).
+
+### Personalização de aparência (em tempo real)
+- Temas: claro, escuro, sépia e personalizado.
+- Cores personalizadas de texto e fundo.
+- Seleção de fonte (fontes do app/sistema + fontes importadas).
+- Tamanho da fonte (slider e campo numérico).
+- Altura da linha.
+- Espaçamento entre letras.
+- Espaçamento entre parágrafos.
+- Margens laterais.
+- Largura máxima da coluna de leitura.
+- Alinhamento: esquerda, justificado ou centralizado.
+- Hifenização (ativar/desativar).
+- Peso da fonte e estilo itálico.
+- Brilho da área de leitura.
+- Modo de alto contraste.
+- Layout com 1 ou 2 colunas em telas largas.
+- Botão para restaurar configurações padrão.
+- Persistência automática das preferências.
+
+### Gerenciamento de fontes
+- Importação de fontes `.ttf`, `.otf`, `.woff` e `.woff2`.
+- Registro das fontes com a API `FontFace` do navegador.
+- Prévia da fonte importada e opção de remoção.
+- Persistência das fontes importadas no navegador via IndexedDB.
+- Aplicação imediata da fonte ao livro sem recarregar a página.
+- Validação básica de arquivo e mensagens de erro claras.
+
+### Experiência
+- Interface responsiva (desktop, tablet e celular).
+- Painéis de sumário e aparência.
+- Modo tela cheia.
+- Atalhos de teclado.
+- Mensagens de erro/sucesso (toasts).
+- Funciona localmente sem backend.
+
+## Atalhos de teclado
+
+- `←` / `PageUp`: página anterior
+- `→` / `PageDown`: próxima página
+- `T`: abrir/fechar sumário
+- `A`: abrir/fechar painel de aparência
+- `O`: abrir seletor de arquivo EPUB
+- `F`: alternar tela cheia
+- `Esc`: fechar painéis (ou sair da tela cheia, conforme o navegador)
+
+> Os atalhos são ignorados enquanto você digita em campos de entrada.
+
+## Como executar localmente
+
+Como o projeto usa módulos JavaScript (`type="module"`), abra-o por um servidor local (não por `file://`).
+
+### Opção 1: Python (recomendado)
+No diretório do projeto:
+
+```bash
+python -m http.server 8000
+```
+
+Depois abra no navegador:
+
+```text
+http://localhost:8000
+```
+
+### Opção 2: Node.js (npx)
+```bash
+npx serve .
+```
+
+Ou:
+
+```bash
+npx http-server . -p 8000
+```
+
+### Opção 3: VS Code
+Use a extensão "Live Server" e abra o `index.html`.
+
+## Estrutura do projeto
+
+```text
+.
+├── index.html          # Estrutura da interface
+├── css/
+│   └── styles.css      # Estilos da aplicação (UI responsiva)
+├── js/
+│   ├── app.js          # Lógica principal da UI e integração com o leitor
+│   ├── storage.js      # Persistência (localStorage + IndexedDB)
+│   └── fonts.js        # Importação/registro/persistência de fontes
+├── vendor/
+│   ├── epub.min.js     # Biblioteca epub.js (renderização EPUB)
+│   └── jszip.min.js    # Dependência usada pelo epub.js
+└── README.md
+```
+
+## Tecnologias usadas
+
+- HTML5, CSS3, JavaScript (ES Modules)
+- [epub.js](https://github.com/futurepress/epub.js/) para leitura/renderização de EPUB no navegador
+- [JSZip](https://stuk.github.io/jszip/) (dependência do epub.js)
+- `localStorage` para preferências e posições de leitura
+- IndexedDB para armazenamento de fontes importadas
+- FontFace API para registro de fontes personalizadas
+
+## Observações e limitações
+
+- A posição de leitura é salva por livro neste navegador. Para continuar exatamente de onde parou, abra o mesmo arquivo EPUB novamente.
+- O app não envia arquivos para servidores; a leitura acontece localmente no navegador.
+- A renderização depende do suporte do navegador e da qualidade/estrutura do EPUB.
+- Alguns EPUBs com scripts ou recursos incomuns podem ter limitações de exibição.
+- As bibliotecas `epub.js` e `jszip` estão incluídas localmente na pasta `vendor/` para execução offline.
+- As fontes "Inter", "Literata" e "Merriweather" são carregadas via Google Fonts quando há internet (com fallback para fontes do sistema quando offline).
+
+## Compatibilidade
+
+Recomendado usar versões recentes de:
+- Google Chrome / Microsoft Edge
+- Firefox
+
+Para melhor experiência com importação e persistência de fontes, use um navegador com suporte a IndexedDB e FontFace API.
