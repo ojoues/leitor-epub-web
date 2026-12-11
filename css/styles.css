@@ -376,6 +376,12 @@ input[type="color"]:focus-visible {
 }
 
 /* Book card in TOC */
+.home-btn {
+  width: 100%;
+  justify-content: flex-start;
+  margin-bottom: 14px;
+  gap: 10px;
+}
 .book-card {
   display: flex;
   gap: 14px;

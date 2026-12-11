@@ -105,6 +105,7 @@ const dom = {
   recentSection: $('recent-section'),
   recentList: $('recent-list'),
   btnClearRecents: $('btn-clear-recents'),
+  btnHome: $('btn-home'),
 
   // Appearance controls
   themeSwatches: $('theme-swatches'),
@@ -1104,6 +1105,23 @@ async function destroyCurrentBook() {
   dom.progressSlider.disabled = true;
 }
 
+async function goHome() {
+  await destroyCurrentBook();
+  currentBookMeta = { title: '', author: '', coverUrl: null };
+  dom.bookTitle.textContent = 'Nenhum livro aberto';
+  dom.bookAuthor.textContent = 'Abra um arquivo .epub para começar';
+  dom.tocBookTitle.textContent = '—';
+  dom.tocBookAuthor.textContent = '—';
+  dom.bookCover.classList.remove('is-visible');
+  dom.bookCover.removeAttribute('src');
+  dom.progressPercent.textContent = '0%';
+  dom.progressLocation.textContent = '—';
+  showReaderUI(false);
+  clearToc();
+  setSidebarOpen('toc', false);
+  await renderRecents();
+}
+
 async function loadBookFromArrayBuffer(arrayBuffer, file) {
   await destroyCurrentBook();
 
@@ -1639,6 +1657,13 @@ function wireEvents() {
   dom.btnCloseToc.addEventListener('click', () => setSidebarOpen('toc', false));
   dom.btnAppearance.addEventListener('click', () => toggleSidebar('appearance'));
   dom.btnCloseAppearance.addEventListener('click', () => setSidebarOpen('appearance', false));
+
+  // Home
+  if (dom.btnHome) {
+    dom.btnHome.addEventListener('click', async () => {
+      await goHome();
+    });
+  }
 
   // Fullscreen
   dom.btnFullscreen.addEventListener('click', toggleFullscreen);
