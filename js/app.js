@@ -65,9 +65,6 @@ let isApplyingLocation = false;
 let tocItems = [];
 let saveLocationTimer = null;
 let currentSelection = null; // { cfiRange, text, sectionHref }
-let nativeSelectionCollapseTimer = null;
-let suppressNativeSelectionClear = false;
-let lastSelectedContents = null;
 let annotationsCache = [];
 let appliedAnnotations = []; // snapshot of what is currently drawn in the book (for removal)
 let vocabCache = [];
@@ -574,8 +571,17 @@ function positionKindleHighlightBar(centerX, topY) {
   const w = bar.offsetWidth || 252;
   const h = bar.offsetHeight || 52;
   let left = clamp(centerX - w / 2, 8, Math.max(8, window.innerWidth - w - 8));
-  let top = topY - h - 12;
-  if (top < 70) top = topY + 36;
+  // Mobile: the OS/browser selection toolbar (Copy/Paste/Select) sits right
+  // above the selection. Lift our palette by an extra margin so it stacks
+  // above that native menu instead of being overlapped by it.
+  const mobileLift = isCoarsePointerDevice() ? 68 : 0;
+  let top = topY - h - 12 - mobileLift;
+  if (top < 70) {
+    // Selection is near the top (native menu goes below it): sit below the
+    // native menu as well, keeping the same margin.
+    const selH = currentSelection?.anchorHeight || 24;
+    top = topY + selH + 12 + mobileLift;
+  }
   top = clamp(top, 70, Math.max(70, window.innerHeight - h - 8));
   bar.style.left = `${left}px`;
   bar.style.top = `${top}px`;
@@ -613,6 +619,7 @@ function showSelectionMenuForContents(contents) {
       const topY = frameRect.top + rect.top;
       currentSelection.anchorX = cx;
       currentSelection.anchorY = topY;
+      currentSelection.anchorHeight = rect.height || 24;
       showKindleHighlightBar(cx, topY);
       if (dom.selectionMenu?.classList.contains('is-visible')) {
         positionSelectionMenuBesideHighlightBar();
@@ -1780,25 +1787,6 @@ function isCoarsePointerDevice() {
   }
 }
 
-// On touch devices the OS/browser shows its own selection toolbar
-// (Copy/Paste/Select all) over our Kindle-style palette. This is scheduled
-// ONLY when the finger is released (pointerup/touchend in the book), never
-// while touching/holding, so long-press selection and handle-dragging work
-// normally. Collapsing the *native* ranges dismisses that toolbar; our
-// stored cfiRange/text keep working in the menu.
-function scheduleCollapseNativeSelection(contents) {
-  if (!contents || !isCoarsePointerDevice()) return;
-  lastSelectedContents = contents;
-  if (nativeSelectionCollapseTimer) clearTimeout(nativeSelectionCollapseTimer);
-  nativeSelectionCollapseTimer = setTimeout(() => {
-    try {
-      suppressNativeSelectionClear = true;
-      lastSelectedContents?.window?.getSelection?.()?.removeAllRanges();
-    } catch { /* ignore */ }
-    setTimeout(() => { suppressNativeSelectionClear = false; }, 120);
-  }, 400);
-}
-
 function setProgressBarPeek(visible) {
   if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
   // Desktop with mouse: bar is hover-only, click must not pin it open
@@ -2083,12 +2071,6 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
           window.dispatchEvent(new CustomEvent('reader:selection-clear'));
         }
       });
-      // After the finger is released, dismiss the native selection toolbar
-      // (it overlaps our palette). Collapse is scheduled only on release, so
-      // long-press selection and handle-dragging work normally while touching.
-      const onRelease = () => scheduleCollapseNativeSelection(contents);
-      contents.document.addEventListener('pointerup', onRelease, { passive: true });
-      contents.document.addEventListener('touchend', onRelease, { passive: true });
     } catch { /* ignore */ }
   });
 
@@ -2114,14 +2096,7 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   rendition.on('selected', (cfiRange, contents) => {
     try {
       const text = normalizeTerm(contents?.window?.getSelection()?.toString() || '');
-      if (!text) {
-        // Empty selection right after we collapsed the native ranges on touch
-        // devices must not wipe the captured selection used by our menu.
-        if (suppressNativeSelectionClear) return;
-        clearCurrentSelection();
-        return;
-      }
-      lastSelectedContents = contents;
+      if (!text) { clearCurrentSelection(); return; }
       currentSelection = { cfiRange, text, sectionHref: contents?.section?.href || '' };
       showSelectionMenuForContents(contents);
       if (dom.lookupInput) dom.lookupInput.value = text;
