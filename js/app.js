@@ -12,6 +12,9 @@ import {
   injectFontsIntoContents,
   getAllFontFaceCss,
 } from './fonts.js';
+import { convertToEpubIfNeeded } from './formats.js';
+
+const SUPPORTED_BOOK_EXTENSIONS = ['.epub', '.mobi', '.azw', '.azw3', '.prc', '.txt', '.html', '.htm', '.fb2', '.cbz', '.kfx'];
 
 /* ===========================================
    CONSTANTS & DEFAULTS
@@ -1927,8 +1930,8 @@ async function openEpubFile(file) {
   if (!file) return;
 
   const name = (file.name || '').toLowerCase();
-  if (!name.endsWith('.epub')) {
-    showToast('Selecione um arquivo com extensão .epub.', 'error');
+  if (!SUPPORTED_BOOK_EXTENSIONS.some((ext) => name.endsWith(ext))) {
+    showToast('Formato não suportado. Abra um arquivo EPUB, MOBI, AZW, AZW3, TXT, HTML, FB2 ou CBZ.', 'error');
     return;
   }
 
@@ -1942,9 +1945,9 @@ async function openEpubFile(file) {
     const arrayBuffer = await file.arrayBuffer();
     await loadBookFromArrayBuffer(arrayBuffer, file);
   } catch (err) {
-    console.error('Erro ao abrir EPUB:', err);
+    console.error('Erro ao abrir livro:', err);
     setLoading(false);
-    showToast('Não foi possível abrir este EPUB. O arquivo pode estar corrompido ou ser incompatível.', 'error', 5000);
+    showToast(err?.isUserError ? err.message : 'Não foi possível abrir este arquivo. Ele pode estar corrompido ou ser incompatível.', 'error', 5000);
   }
 }
 
@@ -1987,7 +1990,7 @@ async function goHome() {
   await destroyCurrentBook();
   currentBookMeta = { title: '', author: '', coverUrl: null };
   dom.bookTitle.textContent = 'Nenhum livro aberto';
-  dom.bookAuthor.textContent = 'Abra um arquivo .epub para começar';
+  dom.bookAuthor.textContent = 'Abra um arquivo de ebook para começar';
   dom.tocBookTitle.textContent = '—';
   dom.tocBookAuthor.textContent = '—';
   dom.bookCover.classList.remove('is-visible');
@@ -2004,15 +2007,30 @@ async function goHome() {
 async function loadBookFromArrayBuffer(arrayBuffer, file) {
   await destroyCurrentBook();
 
+  // Convert MOBI/AZW/AZW3/TXT/HTML/FB2/CBZ to a synthetic EPUB in the browser
+  // (original bytes are kept for Recents); EPUB files pass through unchanged.
+  let epubArrayBuffer = arrayBuffer;
+  let keyFile = file;
+  try {
+    const converted = await convertToEpubIfNeeded(arrayBuffer, file);
+    if (converted) {
+      epubArrayBuffer = converted.arrayBuffer;
+      keyFile = { name: converted.fileName, size: epubArrayBuffer.byteLength };
+    }
+  } catch (err) {
+    setLoading(false);
+    throw err;
+  }
+
   // Basic validation: EPUB is a zip (starts with PK)
-  const header = new Uint8Array(arrayBuffer.slice(0, 4));
+  const header = new Uint8Array(epubArrayBuffer.slice(0, 4));
   const isZip = header[0] === 0x50 && header[1] === 0x4B;
   if (!isZip) {
     setLoading(false);
     throw new Error('Arquivo não é um EPUB/ZIP válido.');
   }
 
-  book = ePub(arrayBuffer);
+  book = ePub(epubArrayBuffer);
   currentBookId = null;
 
   // Wait for book ready
@@ -2020,7 +2038,7 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
 
   // Metadata
   const metadata = await book.loaded.metadata;
-  currentBookId = getBookKey(book, file);
+  currentBookId = getBookKey(book, keyFile);
 
   // Cover
   let coverUrl = null;
@@ -2032,7 +2050,7 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   }
 
   setBookMeta({
-    title: metadata?.title || file.name.replace(/\.epub$/i, ''),
+    title: metadata?.title || (file?.name || 'livro').replace(/\.[^.]+$/, ''),
     author: metadata?.creator || '',
     coverUrl,
   });
@@ -2067,7 +2085,18 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
         const sel = contents.window?.getSelection?.();
         const hasSelection = sel && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0;
         if (!hasSelection) {
-          window.dispatchEvent(new CustomEvent('reader:page-click'));
+          // Side tap zones turn the page (this replaces the invisible mobile
+          // arrow overlays, which blocked long-press selection near edges).
+          // A click only fires for a tap, not for a long-press selection.
+          const w = contents.document.documentElement?.clientWidth || contents.window?.innerWidth || 0;
+          const x = e.clientX || 0;
+          if (w > 0 && x < w * 0.18) {
+            goPrev();
+          } else if (w > 0 && x > w * 0.82) {
+            goNext();
+          } else {
+            window.dispatchEvent(new CustomEvent('reader:page-click'));
+          }
           window.dispatchEvent(new CustomEvent('reader:selection-clear'));
         }
       });

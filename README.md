@@ -1,11 +1,12 @@
 # Leitor EPUB Web
 
-Aplicação web completa para leitura de arquivos `.epub` diretamente no navegador, com foco em personalização visual da leitura, persistência de preferências e funcionamento local (sem backend).
+Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTML, FB2 e CBZ) diretamente no navegador, com foco em personalização visual da leitura, persistência de preferências e funcionamento local (sem backend).
 
 ## Recursos
 
 ### Leitura
-- Abertura de arquivos `.epub` por seletor de arquivo ou arrastar e soltar.
+- Abertura de arquivos `.epub`, `.mobi`, `.azw`, `.azw3`, `.txt`, `.html`, `.htm`, `.fb2` e `.cbz` por seletor de arquivo ou arrastar e soltar. MOBI/AZW/AZW3 (KF8), TXT, HTML, FB2 e CBZ são convertidos para EPUB no próprio navegador antes da leitura.
+- No celular, as zonas invisíveis laterais não bloqueiam mais a seleção de texto perto das bordas: toque longo seleciona normalmente e tocar nas laterais vira a página.
 - Renderização do conteúdo do livro no navegador (capítulos, imagens e estilos internos do EPUB).
 - Sumário (TOC) com navegação por capítulos/seções.
 - Navegação por página anterior/próxima e por capítulo anterior/próximo.
@@ -120,7 +121,8 @@ Use a extensão "Live Server" e abra o `index.html`.
 
 - HTML5, CSS3, JavaScript (ES Modules)
 - [epub.js](https://github.com/futurepress/epub.js/) para leitura/renderização de EPUB no navegador
-- [JSZip](https://stuk.github.io/jszip/) (dependência do epub.js)
+- [JSZip](https://stuk.github.io/jszip/) (dependência do epub.js e dos conversores de formato)
+- Parser MOBI/KF8 do [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT, ver `vendor/foliate-js-LICENSE.txt`) para ler `.mobi`/`.azw`/`.azw3`
 - `localStorage` para preferências e posições de leitura
 - IndexedDB para armazenamento de fontes importadas
 - FontFace API para registro de fontes personalizadas
@@ -130,6 +132,7 @@ Use a extensão "Live Server" e abra o `index.html`.
 - A posição de leitura é salva por livro neste navegador. Para continuar exatamente de onde parou, abra o mesmo arquivo EPUB novamente.
 - Os livros abertos recentemente (incluindo o arquivo EPUB) são salvos localmente no navegador (IndexedDB) para aparecerem na tela inicial como "Recentes". Nenhum arquivo é enviado para a internet.
 - O app não envia arquivos para servidores; a leitura acontece localmente no navegador.
+- KFX (formato atual da Amazon) e arquivos MOBI/AZW com DRM/criptografia não são suportados no navegador; converta para AZW3/EPUB no Calibre. PDF também não é suportado (formato fixo, sem vantagens para este leitor).
 - A renderização depende do suporte do navegador e da qualidade/estrutura do EPUB.
 - Alguns EPUBs com scripts ou recursos incomuns podem ter limitações de exibição.
 - As bibliotecas `epub.js` e `jszip` estão incluídas localmente na pasta `vendor/` para execução offline.
