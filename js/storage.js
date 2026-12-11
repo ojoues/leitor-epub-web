@@ -3,9 +3,12 @@
  */
 
 const DB_NAME = 'epub-reader-db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const FONT_STORE = 'fonts';
 const RECENT_STORE = 'recent-books';
+const ANNOTATION_STORE = 'annotations';
+const VOCAB_STORE = 'vocabulary';
+const XRAY_STORE = 'xray';
 const MAX_RECENT_BOOKS = 10;
 
 function openDb() {
@@ -19,6 +22,20 @@ function openDb() {
       if (!db.objectStoreNames.contains(RECENT_STORE)) {
         const store = db.createObjectStore(RECENT_STORE, { keyPath: 'id' });
         store.createIndex('lastOpened', 'lastOpened', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(ANNOTATION_STORE)) {
+        const store = db.createObjectStore(ANNOTATION_STORE, { keyPath: 'id' });
+        store.createIndex('bookId', 'bookId', { unique: false });
+        store.createIndex('bookType', ['bookId', 'type'], { unique: false });
+      }
+      if (!db.objectStoreNames.contains(VOCAB_STORE)) {
+        const store = db.createObjectStore(VOCAB_STORE, { keyPath: 'id' });
+        store.createIndex('bookId', 'bookId', { unique: false });
+        store.createIndex('word', 'word', { unique: false });
+      }
+      if (!db.objectStoreNames.contains(XRAY_STORE)) {
+        const store = db.createObjectStore(XRAY_STORE, { keyPath: 'id' });
+        store.createIndex('bookId', 'bookId', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -203,4 +220,89 @@ async function trimRecentBooks(maxItems) {
   for (const item of toDelete) {
     try { await deleteRecentBook(item.id); } catch { /* ignore */ }
   }
+}
+
+
+/* ---------- Annotations (highlights/notes) ---------- */
+export async function getAnnotations(bookId) {
+  if (!bookId) return [];
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(ANNOTATION_STORE, 'readonly');
+    const store = tx.objectStore(ANNOTATION_STORE);
+    const idx = store.index('bookId');
+    const req = idx.getAll(bookId);
+    req.onsuccess = () => {
+      const items = Array.isArray(req.result) ? req.result : [];
+      items.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error || new Error('Não foi possível carregar anotações.'));
+    tx.oncomplete = () => db.close();
+    tx.onabort = () => { const err = tx.error || new Error('Leitura cancelada.'); db.close(); reject(err); };
+  });
+}
+
+export async function saveAnnotation(record) {
+  return dbRequest('readwrite', ANNOTATION_STORE, (store) => store.put(record));
+}
+
+export async function deleteAnnotation(id) {
+  return dbRequest('readwrite', ANNOTATION_STORE, (store) => store.delete(id));
+}
+
+/* ---------- Vocabulary ---------- */
+export async function getVocabulary(bookId) {
+  if (!bookId) return [];
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(VOCAB_STORE, 'readonly');
+    const store = tx.objectStore(VOCAB_STORE);
+    const idx = store.index('bookId');
+    const req = idx.getAll(bookId);
+    req.onsuccess = () => {
+      const items = Array.isArray(req.result) ? req.result : [];
+      items.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error || new Error('Não foi possível carregar vocabulário.'));
+    tx.oncomplete = () => db.close();
+    tx.onabort = () => { const err = tx.error || new Error('Leitura cancelada.'); db.close(); reject(err); };
+  });
+}
+
+export async function saveVocabEntry(record) {
+  return dbRequest('readwrite', VOCAB_STORE, (store) => store.put(record));
+}
+
+export async function deleteVocabEntry(id) {
+  return dbRequest('readwrite', VOCAB_STORE, (store) => store.delete(id));
+}
+
+/* ---------- X-Ray ---------- */
+export async function getXRayEntries(bookId) {
+  if (!bookId) return [];
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(XRAY_STORE, 'readonly');
+    const store = tx.objectStore(XRAY_STORE);
+    const idx = store.index('bookId');
+    const req = idx.getAll(bookId);
+    req.onsuccess = () => {
+      const items = Array.isArray(req.result) ? req.result : [];
+      items.sort((a,b) => (a.name||'').localeCompare(b.name||'', 'pt-BR'));
+      resolve(items);
+    };
+    req.onerror = () => reject(req.error || new Error('Não foi possível carregar X-Ray.'));
+    tx.oncomplete = () => db.close();
+    tx.onabort = () => { const err = tx.error || new Error('Leitura cancelada.'); db.close(); reject(err); };
+  });
+}
+
+export async function saveXRayEntry(record) {
+  return dbRequest('readwrite', XRAY_STORE, (store) => store.put(record));
+}
+
+export async function deleteXRayEntry(id) {
+  return dbRequest('readwrite', XRAY_STORE, (store) => store.delete(id));
 }

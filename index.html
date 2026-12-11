@@ -37,6 +37,12 @@
           <span class="btn-label">Abrir EPUB</span>
         </button>
         <input type="file" id="file-input" accept=".epub,application/epub+zip" hidden />
+        <button class="icon-btn" id="btn-search" aria-label="Buscar no livro" title="Buscar no livro" aria-expanded="false" aria-controls="tools-panel">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="20" y1="20" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button class="icon-btn" id="btn-tools" aria-label="Ferramentas de leitura" title="Notas, vocabulário e X-Ray" aria-expanded="false" aria-controls="tools-panel">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        </button>
         <button class="icon-btn" id="btn-fullscreen" aria-label="Tela cheia" title="Tela cheia (F)">
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" id="icon-fullscreen"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
         </button>
@@ -405,6 +411,125 @@
           <p class="settings-note">Preferências salvas automaticamente neste navegador.</p>
         </div>
       </aside>
+
+      <!-- Tools Sidebar -->
+      <aside class="sidebar sidebar-right sidebar-tools" id="tools-panel" aria-label="Ferramentas de leitura" aria-hidden="true">
+        <div class="sidebar-header">
+          <div>
+            <p class="sidebar-eyebrow">Leitura</p>
+            <h2 class="sidebar-title">Ferramentas</h2>
+          </div>
+          <button class="icon-btn icon-btn-sm" id="btn-close-tools" aria-label="Fechar ferramentas">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="tools-tabs" role="tablist" aria-label="Seções de ferramentas">
+          <button class="tools-tab is-active" role="tab" aria-selected="true" data-tool-tab="lookup" id="tab-lookup">Consulta</button>
+          <button class="tools-tab" role="tab" aria-selected="false" data-tool-tab="notes" id="tab-notes">Notas</button>
+          <button class="tools-tab" role="tab" aria-selected="false" data-tool-tab="vocab" id="tab-vocab">Vocabulário</button>
+          <button class="tools-tab" role="tab" aria-selected="false" data-tool-tab="xray" id="tab-xray">X-Ray</button>
+        </div>
+        <div class="sidebar-body tools-body">
+          <section class="tool-pane is-active" data-tool-pane="lookup" role="tabpanel" aria-labelledby="tab-lookup">
+            <div class="field">
+              <label class="field-label" for="lookup-input">Dicionário / Smart Lookup</label>
+              <div class="lookup-row">
+                <input type="text" id="lookup-input" class="select-input lookup-input" placeholder="Selecione um texto ou digite..." />
+                <button class="btn-secondary btn-compact" id="btn-lookup" type="button">Buscar</button>
+              </div>
+            </div>
+            <div class="tool-actions-row">
+              <button class="text-btn text-btn-sm" id="btn-lookup-wiki" type="button">Wikipédia</button>
+              <button class="text-btn text-btn-sm" id="btn-lookup-translate" type="button">Traduzir</button>
+              <button class="text-btn text-btn-sm" id="btn-lookup-search-book" type="button">Buscar no livro</button>
+            </div>
+            <label class="toggle-field compact-toggle">
+              <span class="toggle-label"><span class="toggle-title">Word Wise</span><span class="toggle-hint">Definição rápida ao selecionar palavra</span></span>
+              <span class="toggle"><input type="checkbox" id="setting-word-wise" /><span class="toggle-slider"></span></span>
+            </label>
+            <div class="lookup-result" id="lookup-result">
+              <p class="tool-empty">Selecione uma palavra no livro para ver definição, Wikipédia e referências.</p>
+            </div>
+            <div class="tool-divider"></div>
+            <div class="field">
+              <label class="field-label" for="book-search-input">Pesquisar no livro</label>
+              <div class="lookup-row">
+                <input type="text" id="book-search-input" class="select-input lookup-input" placeholder="Buscar termo no livro..." />
+                <button class="btn-secondary btn-compact" id="btn-book-search" type="button">Pesquisar</button>
+              </div>
+            </div>
+            <div class="search-results" id="search-results"></div>
+          </section>
+
+          <section class="tool-pane" data-tool-pane="notes" role="tabpanel" aria-labelledby="tab-notes">
+            <div class="tool-pane-header">
+              <p class="field-hint">Destaques e notas salvos neste navegador.</p>
+            </div>
+            <div class="notes-list" id="notes-list">
+              <p class="tool-empty">Nenhuma nota ou destaque ainda.</p>
+            </div>
+          </section>
+
+          <section class="tool-pane" data-tool-pane="vocab" role="tabpanel" aria-labelledby="tab-vocab">
+            <div class="tool-pane-header vocab-header">
+              <p class="field-hint">Palavras consultadas no dicionário (Construtor de vocabulário).</p>
+              <div class="tool-actions-row">
+                <button class="text-btn text-btn-sm" id="btn-vocab-flashcards" type="button">Flashcards</button>
+                <button class="text-btn text-btn-sm" id="btn-vocab-clear" type="button">Limpar</button>
+              </div>
+            </div>
+            <div class="vocab-list" id="vocab-list">
+              <p class="tool-empty">Nenhuma palavra salva ainda.</p>
+            </div>
+          </section>
+
+          <section class="tool-pane" data-tool-pane="xray" role="tabpanel" aria-labelledby="tab-xray">
+            <div class="tool-pane-header">
+              <p class="field-hint">Personagens, lugares, temas e termos importantes.</p>
+              <div class="tool-actions-row">
+                <button class="text-btn text-btn-sm" id="btn-xray-add" type="button">Adicionar item</button>
+              </div>
+            </div>
+            <div class="xray-list" id="xray-list">
+              <p class="tool-empty">Nenhum item no X-Ray deste livro.</p>
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Selection action menu -->
+  <div class="selection-menu" id="selection-menu" aria-hidden="true">
+    <button class="selection-btn" data-action="dictionary">Dicionário</button>
+    <button class="selection-btn" data-action="xray">X-Ray</button>
+    <button class="selection-btn" data-action="wiki">Wikipédia</button>
+    <button class="selection-btn" data-action="note">Nota</button>
+    <button class="selection-btn selection-btn-hl" data-action="highlight">Destacar</button>
+    <button class="selection-btn" data-action="search">Buscar</button>
+    <button class="selection-btn" data-action="translate">Traduzir</button>
+    <button class="selection-btn" data-action="share">Compartilhar</button>
+    <button class="selection-btn" data-action="report">Erro</button>
+    <div class="highlight-colors" id="highlight-colors">
+      <button class="hl-color" data-hl="#ffe066" style="background:#ffe066" title="Amarelo" aria-label="Amarelo"></button>
+      <button class="hl-color" data-hl="#a5d8ff" style="background:#a5d8ff" title="Azul" aria-label="Azul"></button>
+      <button class="hl-color" data-hl="#b2f2bb" style="background:#b2f2bb" title="Verde" aria-label="Verde"></button>
+      <button class="hl-color" data-hl="#ffc9c9" style="background:#ffc9c9" title="Rosa" aria-label="Rosa"></button>
+      <button class="hl-color" data-hl="#d0bfff" style="background:#d0bfff" title="Roxo" aria-label="Roxo"></button>
+    </div>
+  </div>
+
+  <!-- Generic modal -->
+  <div class="modal-overlay" id="modal-overlay" aria-hidden="true">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h3 class="modal-title" id="modal-title">Título</h3>
+        <button class="icon-btn icon-btn-sm" id="modal-close" aria-label="Fechar">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-actions" id="modal-actions"></div>
     </div>
   </div>
 

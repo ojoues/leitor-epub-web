@@ -1,4 +1,7 @@
-import { loadJson, saveJson, getPosition, savePosition, loadPositions, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook } from './storage.js';
+import { loadJson, saveJson, getPosition, savePosition, loadPositions, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook,
+  getAnnotations, saveAnnotation, deleteAnnotation,
+  getVocabulary, saveVocabEntry, deleteVocabEntry,
+  getXRayEntries, saveXRayEntry, deleteXRayEntry } from './storage.js';
 import {
   loadSavedFonts,
   importFontFile,
@@ -44,6 +47,7 @@ const DEFAULT_SETTINGS = {
   columns: 1,
   brightness: 100,
   highContrast: false,
+  wordWise: false,
 };
 
 /** @type {typeof DEFAULT_SETTINGS} */
@@ -60,6 +64,12 @@ let currentLocationsReady = false;
 let isApplyingLocation = false;
 let tocItems = [];
 let saveLocationTimer = null;
+let currentSelection = null; // { cfiRange, text, sectionHref }
+let annotationsCache = [];
+let vocabCache = [];
+let xrayCache = [];
+let activeToolTab = 'lookup';
+let lastLookupTerm = '';
 
 /* ===========================================
    DOM
@@ -142,6 +152,39 @@ const dom = {
   brightnessValue: $('brightness-value'),
   highContrast: $('setting-high-contrast'),
   btnResetAppearance: $('btn-reset-appearance'),
+
+  // Tools / lookup
+  btnSearch: $('btn-search'),
+  btnTools: $('btn-tools'),
+  toolsPanel: $('tools-panel'),
+  btnCloseTools: $('btn-close-tools'),
+  toolTabs: Array.from(document.querySelectorAll('[data-tool-tab]')),
+  toolPanes: Array.from(document.querySelectorAll('[data-tool-pane]')),
+  lookupInput: $('lookup-input'),
+  btnLookup: $('btn-lookup'),
+  btnLookupWiki: $('btn-lookup-wiki'),
+  btnLookupTranslate: $('btn-lookup-translate'),
+  btnLookupSearchBook: $('btn-lookup-search-book'),
+  lookupResult: $('lookup-result'),
+  bookSearchInput: $('book-search-input'),
+  btnBookSearch: $('btn-book-search'),
+  searchResults: $('search-results'),
+  notesList: $('notes-list'),
+  vocabList: $('vocab-list'),
+  xrayList: $('xray-list'),
+  btnVocabFlashcards: $('btn-vocab-flashcards'),
+  btnVocabClear: $('btn-vocab-clear'),
+  btnXrayAdd: $('btn-xray-add'),
+  settingWordWise: $('setting-word-wise'),
+
+  // Selection / modal
+  selectionMenu: $('selection-menu'),
+  highlightColors: $('highlight-colors'),
+  modalOverlay: $('modal-overlay'),
+  modalTitle: $('modal-title'),
+  modalBody: $('modal-body'),
+  modalActions: $('modal-actions'),
+  modalClose: $('modal-close'),
 };
 
 /* ===========================================
@@ -389,6 +432,640 @@ async function renderRecents() {
   }
 }
 
+
+/* ===========================================
+   TOOLS / SELECTION / ANNOTATIONS
+   =========================================== */
+function escapeHtml(s) {
+  return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+function uid(prefix='id') { return prefix + ':' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2,8); }
+function normalizeTerm(s) { return String(s || '').trim().replace(/\s+/g,' '); }
+function isSingleWord(s) { const t = normalizeTerm(s); return !!t && t.length <= 40 && /^[\p{L}\p{N}'-]+$/u.test(t); }
+
+function openModal({ title, bodyHtml, actions = [] }) {
+  dom.modalTitle.textContent = title || '';
+  dom.modalBody.innerHTML = bodyHtml || '';
+  dom.modalActions.innerHTML = '';
+  for (const a of actions) {
+    const btn = document.createElement('button');
+    btn.className = a.className || 'btn-secondary';
+    btn.type = 'button';
+    btn.textContent = a.label;
+    btn.addEventListener('click', () => a.onClick && a.onClick());
+    dom.modalActions.appendChild(btn);
+  }
+  dom.modalOverlay.classList.add('is-visible');
+  dom.modalOverlay.setAttribute('aria-hidden', 'false');
+}
+function closeModal() {
+  dom.modalOverlay.classList.remove('is-visible');
+  dom.modalOverlay.setAttribute('aria-hidden', 'true');
+  dom.modalBody.innerHTML = '';
+  dom.modalActions.innerHTML = '';
+}
+function confirmModal(message, title='Confirmar') {
+  return new Promise((resolve) => {
+    openModal({
+      title,
+      bodyHtml: `<p class="note-text">${escapeHtml(message)}</p>`,
+      actions: [
+        { label: 'Cancelar', className: 'btn-secondary', onClick: () => { closeModal(); resolve(false); } },
+        { label: 'Confirmar', className: 'btn-primary', onClick: () => { closeModal(); resolve(true); } },
+      ]
+    });
+  });
+}
+
+function setToolsOpen(open) {
+  dom.toolsPanel.setAttribute('aria-hidden', open ? 'false' : 'true');
+  dom.btnTools?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  dom.btnSearch?.setAttribute('aria-expanded', open ? 'true' : 'false');
+  syncBackdrop();
+}
+function toggleTools(openTab) {
+  if (openTab) setToolTab(openTab);
+  const isOpen = dom.toolsPanel.getAttribute('aria-hidden') === 'false';
+  const sameTab = !openTab || openTab === activeToolTab;
+  if (isOpen && sameTab) { setToolsOpen(false); return; }
+  // close appearance on small screens feel? keep simple
+  setToolsOpen(true);
+}
+function setToolTab(tab) {
+  activeToolTab = tab;
+  dom.toolTabs.forEach((btn) => {
+    const on = btn.dataset.toolTab === tab;
+    btn.classList.toggle('is-active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  dom.toolPanes.forEach((pane) => pane.classList.toggle('is-active', pane.dataset.toolPane === tab));
+}
+
+function hideSelectionMenu() {
+  if (!dom.selectionMenu) return;
+  dom.selectionMenu.classList.remove('is-visible');
+  dom.selectionMenu.setAttribute('aria-hidden', 'true');
+  dom.highlightColors?.classList.remove('is-visible');
+}
+function showSelectionMenuForContents(contents) {
+  if (!currentSelection || !dom.selectionMenu) return;
+  try {
+    const sel = contents.window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    const iframe = contents.document.defaultView.frameElement;
+    const frameRect = iframe ? iframe.getBoundingClientRect() : { top: 0, left: 0, right: 0, bottom: 0, width: 0 };
+    const top = frameRect.top + rect.top - 10;
+    const left = frameRect.left + rect.left + Math.min(rect.width, 120);
+    dom.selectionMenu.style.top = `${Math.max(70, top - 46)}px`;
+    dom.selectionMenu.style.left = `${Math.min(window.innerWidth - 340, Math.max(8, left - 160))}px`;
+    dom.selectionMenu.classList.add('is-visible');
+    dom.selectionMenu.setAttribute('aria-hidden', 'false');
+  } catch (e) {
+    console.warn('Não foi possível posicionar menu de seleção:', e);
+  }
+}
+
+function getSelectionContext() {
+  return currentSelection ? { ...currentSelection } : null;
+}
+function clearCurrentSelection() {
+  currentSelection = null;
+  hideSelectionMenu();
+  try {
+    rendition?.getContents()?.forEach((c) => c.window.getSelection()?.removeAllRanges());
+  } catch { /* ignore */ }
+}
+
+async function ensureBookDataLoaded() {
+  if (!currentBookId) return;
+  try {
+    [annotationsCache, vocabCache, xrayCache] = await Promise.all([
+      getAnnotations(currentBookId),
+      getVocabulary(currentBookId),
+      getXRayEntries(currentBookId),
+    ]);
+  } catch (err) {
+    console.warn('Erro ao carregar dados do livro:', err);
+    annotationsCache = []; vocabCache = []; xrayCache = [];
+  }
+  renderAnnotations();
+  renderVocabulary();
+  renderXRay();
+  applyAnnotationsToRendition();
+}
+
+function annotationClassName(a) { return a.type === 'highlight' ? 'hl-annotation' : 'note-annotation'; }
+function applyAnnotationsToRendition() {
+  if (!rendition) return;
+  try { rendition.annotations.removeAll(); } catch { /* ignore */ }
+  for (const a of annotationsCache) {
+    if (!a.cfiRange) continue;
+    if (a.type === 'highlight') {
+      try {
+        rendition.annotations.highlight(a.cfiRange, { id: a.id }, (e) => {
+          e?.preventDefault?.();
+          openAnnotationFromCfi(a.id);
+        }, 'hl-annotation', { fill: a.color || '#ffe066', 'fill-opacity': '0.35', 'mix-blend-mode': 'multiply' });
+      } catch (err) { console.warn('Falha ao aplicar destaque:', err); }
+    } else if (a.type === 'note') {
+      try {
+        rendition.annotations.highlight(a.cfiRange, { id: a.id }, (e) => {
+          e?.preventDefault?.();
+          openAnnotationFromCfi(a.id);
+        }, 'note-annotation', { fill: '#ffd8a8', 'fill-opacity': '0.28', 'mix-blend-mode': 'multiply', 'border-bottom': '2px solid #d97706' });
+      } catch (err) { console.warn('Falha ao aplicar nota:', err); }
+    }
+  }
+}
+
+function openAnnotationFromCfi(id) {
+  const a = annotationsCache.find(x => x.id === id);
+  if (!a) return;
+  openAnnotationModal(a);
+}
+function openAnnotationModal(a) {
+  const isNote = a.type === 'note' || (a.note && a.note.trim());
+  const body = `
+    <div class="modal-quote">${escapeHtml(a.text || '(trecho)')}</div>
+    ${isNote ? `<div class="field"><label class="field-label">Nota</label><textarea id="modal-note-text" class="select-input">${escapeHtml(a.note || '')}</textarea></div>` : `<p class="field-hint">Destaque colorido salvo neste livro.</p>`}
+    <p class="modal-meta">${escapeHtml(new Date(a.createdAt || Date.now()).toLocaleString('pt-BR'))}</p>
+  `;
+  openModal({
+    title: isNote ? 'Nota' : 'Destaque',
+    bodyHtml: body,
+    actions: [
+      { label: 'Excluir', className: 'btn-secondary', onClick: async () => { await removeAnnotation(a.id); closeModal(); } },
+      { label: 'Ir para trecho', className: 'btn-secondary', onClick: async () => { closeModal(); try { await rendition.display(a.cfiRange); } catch {} } },
+      ...(isNote ? [{ label: 'Salvar', className: 'btn-primary', onClick: async () => {
+        const val = document.getElementById('modal-note-text')?.value || '';
+        a.note = val; a.updatedAt = Date.now(); await saveAnnotation(a); await refreshBookData(); closeModal(); showToast('Nota salva.', 'success');
+      }}] : [])
+    ]
+  });
+}
+
+async function refreshBookData() {
+  if (!currentBookId) return;
+  annotationsCache = await getAnnotations(currentBookId);
+  vocabCache = await getVocabulary(currentBookId);
+  xrayCache = await getXRayEntries(currentBookId);
+  renderAnnotations(); renderVocabulary(); renderXRay(); applyAnnotationsToRendition();
+}
+
+async function addHighlight(color) {
+  const sel = getSelectionContext();
+  if (!sel || !sel.cfiRange || !currentBookId) { showToast('Selecione um trecho para destacar.', 'error'); return; }
+  const rec = { id: uid('hl'), bookId: currentBookId, type: 'highlight', cfiRange: sel.cfiRange, text: sel.text, color: color || '#ffe066', note: '', createdAt: Date.now(), updatedAt: Date.now() };
+  await saveAnnotation(rec);
+  annotationsCache.push(rec);
+  applyAnnotationsToRendition();
+  renderAnnotations();
+  clearCurrentSelection();
+  showToast('Trecho destacado.', 'success');
+}
+
+async function addNoteFromSelection() {
+  const sel = getSelectionContext();
+  if (!sel || !sel.cfiRange || !currentBookId) { showToast('Selecione um trecho para adicionar nota.', 'error'); return; }
+  openModal({
+    title: 'Adicionar nota',
+    bodyHtml: `<div class="modal-quote">${escapeHtml(sel.text)}</div>
+      <div class="field"><label class="field-label" for="modal-note-text">Sua nota</label><textarea id="modal-note-text" class="select-input" placeholder="Escreva sua nota..."></textarea></div>`,
+    actions: [
+      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
+      { label: 'Salvar nota', className: 'btn-primary', onClick: async () => {
+        const note = (document.getElementById('modal-note-text')?.value || '').trim();
+        if (!note) { showToast('Digite uma nota.', 'error'); return; }
+        const rec = { id: uid('note'), bookId: currentBookId, type: 'note', cfiRange: sel.cfiRange, text: sel.text, color: '#ffd8a8', note, createdAt: Date.now(), updatedAt: Date.now() };
+        await saveAnnotation(rec);
+        annotationsCache.push(rec);
+        applyAnnotationsToRendition();
+        renderAnnotations();
+        closeModal();
+        clearCurrentSelection();
+        showToast('Nota salva.', 'success');
+      }}
+    ]
+  });
+}
+
+async function removeAnnotation(id) {
+  await deleteAnnotation(id);
+  annotationsCache = annotationsCache.filter(a => a.id !== id);
+  applyAnnotationsToRendition();
+  renderAnnotations();
+  showToast('Anotação removida.', 'success');
+}
+
+function renderAnnotations() {
+  if (!dom.notesList) return;
+  if (!currentBookId) { dom.notesList.innerHTML = '<p class="tool-empty">Abra um livro para ver notas e destaques.</p>'; return; }
+  const items = [...annotationsCache].sort((a,b)=> (b.createdAt||0)-(a.createdAt||0));
+  if (!items.length) { dom.notesList.innerHTML = '<p class="tool-empty">Nenhuma nota ou destaque ainda.</p>'; return; }
+  dom.notesList.innerHTML = '';
+  for (const a of items) {
+    const el = document.createElement('div');
+    el.className = 'note-card';
+    const kind = a.type === 'note' ? 'Nota' : (a.type === 'report' ? 'Relatório' : 'Destaque');
+    const colorDot = a.type === 'highlight' ? `<span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${escapeHtml(a.color||'#ffe066')};border:1px solid rgba(0,0,0,.15);vertical-align:middle;margin-right:6px;"></span>` : '';
+    el.innerHTML = `
+      <div class="note-card-head"><span class="note-kind">${colorDot}${kind}</span></div>
+      <div class="note-text">${escapeHtml(a.text || '')}</div>
+      ${a.note ? `<div class="note-meta"><strong>Nota:</strong> ${escapeHtml(a.note)}</div>` : ''}
+      <div class="note-meta">${escapeHtml(new Date(a.createdAt||Date.now()).toLocaleString('pt-BR'))}</div>
+      <div class="note-actions">
+        <button class="mini-btn" data-act="goto">Ir para trecho</button>
+        ${a.type === 'note' ? '<button class="mini-btn" data-act="edit">Editar</button>' : ''}
+        <button class="mini-btn danger" data-act="del">Excluir</button>
+      </div>`;
+    el.querySelector('[data-act="goto"]').addEventListener('click', async () => { try { await rendition.display(a.cfiRange); } catch { showToast('Não foi possível localizar o trecho.', 'error'); } });
+    el.querySelector('[data-act="del"]').addEventListener('click', async () => { if (await confirmModal('Remover esta anotação?')) await removeAnnotation(a.id); });
+    if (a.type === 'note') el.querySelector('[data-act="edit"]').addEventListener('click', () => openAnnotationModal(a));
+    dom.notesList.appendChild(el);
+  }
+}
+
+/* Dictionary / Wikipedia / Translate / Smart Lookup */
+async function fetchDictionary(term) {
+  const t = normalizeTerm(term);
+  if (!t) return null;
+  const langCandidates = [guessLang(t), 'en', 'pt-br', 'pt', 'es'];
+  const seen = new Set();
+  for (const lang of langCandidates) {
+    if (!lang || seen.has(lang)) continue; seen.add(lang);
+    try {
+      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/${encodeURIComponent(lang)}/${encodeURIComponent(t.toLowerCase())}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (Array.isArray(data) && data[0]) return { source: 'dictionaryapi.dev', lang, entry: data[0], raw: data };
+    } catch { /* try next */ }
+  }
+  return null;
+}
+function guessLang(text) {
+  const t = (text || '').toLowerCase();
+  if (/[ãõçáéíóúâêôà]/.test(t)) return 'pt-br';
+  if (/[ñ¿¡]/.test(t)) return 'es';
+  return 'en';
+}
+function formatDictionary(entry) {
+  if (!entry) return '';
+  const word = entry.word || '';
+  const phon = entry.phonetic || (entry.phonetics || []).find(p=>p.text)?.text || '';
+  const meanings = (entry.meanings || []).slice(0,3).map(m => {
+    const defs = (m.definitions || []).slice(0,2).map(d => `- ${d.definition}${d.example ? `\n  Ex.: ${d.example}` : ''}`).join('\n');
+    return `${m.partOfSpeech ? `(${m.partOfSpeech})` : ''}\n${defs}`.trim();
+  }).filter(Boolean).join('\n\n');
+  return [word + (phon ? ` ${phon}` : ''), meanings].filter(Boolean).join('\n');
+}
+
+async function fetchWikipediaSummary(term) {
+  const t = normalizeTerm(term);
+  if (!t) return null;
+  const langs = [guessLang(t) === 'pt-br' ? 'pt' : guessLang(t), 'pt', 'en'];
+  const seen = new Set();
+  for (const lang of langs) {
+    if (!lang || seen.has(lang)) continue; seen.add(lang);
+    try {
+      const title = encodeURIComponent(t.replace(/\s+/g,'_'));
+      const res = await fetch(`https://${lang}.wikipedia.org/api/rest_v1/page/summary/${title}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data && data.extract) return { title: data.title, extract: data.extract, url: data.content_urls?.desktop?.page || data.content_urls?.mobile?.page || '', lang };
+    } catch { /* next */ }
+  }
+  return null;
+}
+
+function buildTranslateUrl(text) {
+  const t = normalizeTerm(text).slice(0, 1200);
+  const sl = guessLang(t) === 'pt-br' ? 'pt' : 'auto';
+  const tl = sl === 'pt' ? 'en' : 'pt';
+  return { url: `https://translate.google.com/?sl=${encodeURIComponent(sl)}&tl=${encodeURIComponent(tl)}&text=${encodeURIComponent(t)}&op=translate`, sl, tl, text: t };
+}
+
+async function lookupTerm(term, options={}) {
+  const t = normalizeTerm(term);
+  if (!t) { showToast('Selecione ou digite um termo.', 'error'); return; }
+  lastLookupTerm = t;
+  if (dom.lookupInput) dom.lookupInput.value = t;
+  setToolTab('lookup');
+  setToolsOpen(true);
+  dom.lookupResult.innerHTML = '<p class="tool-empty">Buscando definição e referências...</p>';
+
+  const [dict, wiki] = await Promise.all([fetchDictionary(t), fetchWikipediaSummary(t)]);
+  const xrayMatches = (xrayCache || []).filter(x => (x.name||'').toLowerCase().includes(t.toLowerCase()) || t.toLowerCase().includes((x.name||'').toLowerCase()));
+  let html = '';
+  if (dict) {
+    const def = formatDictionary(dict.entry);
+    html += `<div class="result-block"><div class="result-title">Dicionário</div><div class="result-meta">${escapeHtml(dict.entry.word || t)} · ${escapeHtml(dict.lang)}</div><div class="result-body">${escapeHtml(def || 'Sem definição encontrada.')}</div></div>`;
+    if (options.saveVocab !== false && isSingleWord(t)) {
+      saveVocabWord(t, def || '', dict.lang).catch(()=>{});
+    }
+  } else {
+    html += `<div class="result-block"><div class="result-title">Dicionário</div><div class="result-body">Nenhuma definição encontrada para "${escapeHtml(t)}". Você ainda pode usar a Wikipédia, tradução ou busca no livro.</div></div>`;
+  }
+  if (wiki) {
+    html += `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-meta">${escapeHtml(wiki.title)} (${escapeHtml(wiki.lang)})</div><div class="result-body">${escapeHtml(wiki.extract || '')}${wiki.url ? `\n\n<a href="${escapeHtml(wiki.url)}" target="_blank" rel="noopener noreferrer">Abrir na Wikipédia</a>` : ''}</div></div>`;
+  } else {
+    html += `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-body">Nenhum resumo encontrado.</div></div>`;
+  }
+  if (xrayMatches.length) {
+    html += `<div class="result-block"><div class="result-title">X-Ray (neste livro)</div><div class="result-body">${xrayMatches.map(x=>`• ${escapeHtml(x.name)}${x.type?` (${escapeHtml(x.type)})`:''}${x.description?`: ${escapeHtml(x.description)}`:''}`).join('\n')}</div></div>`;
+  }
+  // Smart lookup quick links
+  const tr = buildTranslateUrl(t);
+  html += `<div class="result-block"><div class="result-title">Ações</div><div class="result-body"><a href="${escapeHtml(tr.url)}" target="_blank" rel="noopener noreferrer">Traduzir trecho</a> · <a href="https://pt.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(t)}" target="_blank" rel="noopener noreferrer">Pesquisar na Wikipédia</a></div></div>`;
+  dom.lookupResult.innerHTML = html;
+}
+
+async function saveVocabWord(word, definition='', lang='') {
+  if (!currentBookId) return;
+  const key = normalizeTerm(word).toLowerCase();
+  if (!key) return;
+  const existing = vocabCache.find(v => v.wordLower === key && v.bookId === currentBookId);
+  const rec = existing ? { ...existing, definition: definition || existing.definition, lang: lang || existing.lang, updatedAt: Date.now(), count: (existing.count||1)+1 }
+    : { id: uid('vocab'), bookId: currentBookId, word: normalizeTerm(word), wordLower: key, definition, lang, createdAt: Date.now(), updatedAt: Date.now(), count: 1 };
+  await saveVocabEntry(rec);
+  await refreshVocabOnly();
+}
+
+async function refreshVocabOnly() {
+  if (!currentBookId) return;
+  vocabCache = await getVocabulary(currentBookId);
+  renderVocabulary();
+}
+
+function renderVocabulary() {
+  if (!dom.vocabList) return;
+  if (!currentBookId) { dom.vocabList.innerHTML = '<p class="tool-empty">Abra um livro para ver o vocabulário.</p>'; return; }
+  if (!vocabCache.length) { dom.vocabList.innerHTML = '<p class="tool-empty">Nenhuma palavra salva ainda.</p>'; return; }
+  dom.vocabList.innerHTML = '';
+  for (const v of vocabCache) {
+    const el = document.createElement('div');
+    el.className = 'vocab-card';
+    el.innerHTML = `
+      <div class="vocab-card-head"><span class="vocab-word">${escapeHtml(v.word)}</span></div>
+      <div class="vocab-def">${escapeHtml(v.definition || 'Sem definição salva.')}</div>
+      <div class="vocab-meta">${escapeHtml(v.lang || '')}${v.count ? ` · Consultas: ${v.count}` : ''}</div>
+      <div class="vocab-actions">
+        <button class="mini-btn" data-act="lookup">Consultar</button>
+        <button class="mini-btn danger" data-act="del">Remover</button>
+      </div>`;
+    el.querySelector('[data-act="lookup"]').addEventListener('click', () => lookupTerm(v.word));
+    el.querySelector('[data-act="del"]').addEventListener('click', async () => { await deleteVocabEntry(v.id); await refreshVocabOnly(); });
+    dom.vocabList.appendChild(el);
+  }
+}
+
+function openFlashcards() {
+  if (!vocabCache.length) { showToast('Nenhuma palavra no vocabulário.', 'error'); return; }
+  let idx = 0;
+  let showDef = false;
+  const render = () => {
+    const v = vocabCache[idx];
+    openModal({
+      title: `Flashcards (${idx+1}/${vocabCache.length})`,
+      bodyHtml: `
+        <div class="flashcard">
+          <div class="flashcard-word">${escapeHtml(v.word)}</div>
+          <div class="flashcard-def" id="flashcard-def" style="${showDef?'':'display:none'}">${escapeHtml(v.definition || 'Sem definição salva.')}</div>
+          <div class="field-hint" id="flashcard-hint" style="${showDef?'display:none':''}">Clique em "Mostrar definição" para revelar.</div>
+        </div>
+        <div class="flashcard-nav">
+          <button class="btn-secondary" id="fc-prev" type="button">Anterior</button>
+          <button class="btn-secondary" id="fc-toggle" type="button">${showDef?'Ocultar':'Mostrar definição'}</button>
+          <button class="btn-secondary" id="fc-next" type="button">Próxima</button>
+        </div>`,
+      actions: [{ label: 'Fechar', className: 'btn-primary', onClick: () => closeModal() }]
+    });
+    document.getElementById('fc-prev').onclick = () => { idx = (idx - 1 + vocabCache.length) % vocabCache.length; showDef = false; render(); };
+    document.getElementById('fc-next').onclick = () => { idx = (idx + 1) % vocabCache.length; showDef = false; render(); };
+    document.getElementById('fc-toggle').onclick = () => { showDef = !showDef; render(); };
+  };
+  render();
+}
+
+/* X-Ray */
+function renderXRay() {
+  if (!dom.xrayList) return;
+  if (!currentBookId) { dom.xrayList.innerHTML = '<p class="tool-empty">Abra um livro para ver o X-Ray.</p>'; return; }
+  if (!xrayCache.length) { dom.xrayList.innerHTML = '<p class="tool-empty">Nenhum item no X-Ray deste livro. Adicione personagens, lugares, temas ou termos.</p>'; return; }
+  dom.xrayList.innerHTML = '';
+  for (const item of xrayCache) {
+    const el = document.createElement('div');
+    el.className = 'xray-card';
+    el.innerHTML = `
+      <div class="xray-card-head"><span class="xray-name">${escapeHtml(item.name)}</span><span class="xray-type">${escapeHtml(item.type || '')}</span></div>
+      <div class="xray-desc">${escapeHtml(item.description || '')}</div>
+      <div class="xray-meta">${item.mentions ? `Menções encontradas: ${item.mentions}` : ''}</div>
+      <div class="xray-actions">
+        <button class="mini-btn" data-act="search">Buscar no livro</button>
+        <button class="mini-btn" data-act="edit">Editar</button>
+        <button class="mini-btn danger" data-act="del">Excluir</button>
+      </div>`;
+    el.querySelector('[data-act="search"]').addEventListener('click', () => { dom.bookSearchInput.value = item.name; searchInBook(item.name); setToolTab('lookup'); });
+    el.querySelector('[data-act="edit"]').addEventListener('click', () => openXRayEditor(item));
+    el.querySelector('[data-act="del"]').addEventListener('click', async () => { await deleteXRayEntry(item.id); await refreshBookData(); });
+    dom.xrayList.appendChild(el);
+  }
+}
+
+function openXRayEditor(item=null, presetName='') {
+  const isEdit = !!item;
+  const name = item?.name || presetName || '';
+  const type = item?.type || 'personagem';
+  const desc = item?.description || '';
+  openModal({
+    title: isEdit ? 'Editar item X-Ray' : 'Adicionar ao X-Ray',
+    bodyHtml: `
+      <div class="field"><label class="field-label" for="xray-name">Nome</label><input id="xray-name" class="select-input" value="${escapeHtml(name)}" /></div>
+      <div class="field"><label class="field-label" for="xray-type">Tipo</label>
+        <select id="xray-type" class="select-input">
+          ${['personagem','lugar','tema','termo','outro'].map(t=>`<option value="${t}" ${t===type?'selected':''}>${t.charAt(0).toUpperCase()+t.slice(1)}</option>`).join('')}
+        </select>
+      </div>
+      <div class="field"><label class="field-label" for="xray-desc">Descrição</label><textarea id="xray-desc" class="select-input" placeholder="Quem é / o que é / por que importa...">${escapeHtml(desc)}</textarea></div>
+    `,
+    actions: [
+      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
+      { label: 'Salvar', className: 'btn-primary', onClick: async () => {
+        const nm = normalizeTerm(document.getElementById('xray-name')?.value || '');
+        const tp = document.getElementById('xray-type')?.value || 'termo';
+        const ds = (document.getElementById('xray-desc')?.value || '').trim();
+        if (!nm) { showToast('Informe um nome.', 'error'); return; }
+        const rec = { id: item?.id || uid('xray'), bookId: currentBookId, name: nm, type: tp, description: ds, createdAt: item?.createdAt || Date.now(), updatedAt: Date.now(), mentions: item?.mentions || 0 };
+        await saveXRayEntry(rec);
+        closeModal();
+        await refreshBookData();
+        setToolTab('xray'); setToolsOpen(true);
+        showToast('Item X-Ray salvo.', 'success');
+      }}
+    ]
+  });
+}
+
+/* Search in book */
+async function searchInBook(term) {
+  const q = normalizeTerm(term);
+  if (!q) { showToast('Digite um termo para pesquisar.', 'error'); return; }
+  if (!book) { showToast('Abra um livro primeiro.', 'error'); return; }
+  setToolTab('lookup'); setToolsOpen(true);
+  dom.searchResults.innerHTML = '<p class="tool-empty">Pesquisando no livro...</p>';
+  const results = [];
+  try {
+    const spineItems = book.spine?.spineItems || [];
+    for (const item of spineItems) {
+      try {
+        if (item.load) await item.load(book.load.bind(book));
+        const matches = item.find ? item.find(q) : [];
+        if (Array.isArray(matches)) {
+          for (const m of matches) {
+            results.push({ cfi: m.cfi, excerpt: m.excerpt || '', sectionHref: item.href || '' });
+            if (results.length >= 60) break;
+          }
+        }
+        if (item.unload) item.unload();
+      } catch { /* ignore section */ }
+      if (results.length >= 60) break;
+    }
+  } catch (err) {
+    console.error('Erro na busca:', err);
+  }
+
+  if (!results.length) {
+    dom.searchResults.innerHTML = `<p class="tool-empty">Nenhum resultado para "${escapeHtml(q)}".</p>`;
+    return;
+  }
+  dom.searchResults.innerHTML = '';
+  const info = document.createElement('p');
+  info.className = 'field-hint';
+  info.textContent = `${results.length}${results.length>=60?'+':''} resultado(s) para "${q}"`;
+  dom.searchResults.appendChild(info);
+  for (const r of results) {
+    const card = document.createElement('div');
+    card.className = 'search-card';
+    const ex = escapeHtml(r.excerpt || '');
+    const qEsc = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const highlighted = ex.replace(new RegExp(qEsc, 'ig'), (m)=>`<mark>${m}</mark>`);
+    card.innerHTML = `<div class="search-excerpt">${highlighted || '(trecho encontrado)'}</div>`;
+    card.addEventListener('click', async () => {
+      try { await rendition.display(r.cfi); } catch (err) { console.warn(err); showToast('Não foi possível abrir este resultado.', 'error'); }
+    });
+    dom.searchResults.appendChild(card);
+  }
+}
+
+/* Share / report / translate */
+async function shareSelection() {
+  const sel = getSelectionContext();
+  if (!sel?.text) { showToast('Selecione um trecho para compartilhar.', 'error'); return; }
+  const text = `"${sel.text}"\n\n— ${currentBookMeta.title || 'Livro'}`;
+  if (navigator.share) {
+    try { await navigator.share({ title: currentBookMeta.title || 'Trecho do livro', text }); showToast('Trecho compartilhado.', 'success'); return; } catch { /* fallback */ }
+  }
+  try { await navigator.clipboard.writeText(text); showToast('Trecho copiado para a área de transferência.', 'success'); }
+  catch { showToast('Não foi possível compartilhar/copiar.', 'error'); }
+}
+
+function openTranslateForText(text) {
+  const t = normalizeTerm(text);
+  if (!t) { showToast('Selecione um trecho para traduzir.', 'error'); return; }
+  const tr = buildTranslateUrl(t);
+  window.open(tr.url, '_blank', 'noopener,noreferrer');
+}
+
+async function reportContentError() {
+  const sel = getSelectionContext();
+  if (!sel || !currentBookId) { showToast('Selecione um trecho para reportar erro.', 'error'); return; }
+  openModal({
+    title: 'Informar erro de conteúdo',
+    bodyHtml: `
+      <div class="modal-quote">${escapeHtml(sel.text)}</div>
+      <div class="field"><label class="field-label" for="report-desc">Descreva o problema</label><textarea id="report-desc" class="select-input" placeholder="Ex.: erro de formatação, palavra faltando, quebra incorreta..."></textarea></div>
+      <p class="modal-meta">O relatório é salvo localmente neste navegador. Você pode copiar e enviar ao fornecedor do livro.</p>
+    `,
+    actions: [
+      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
+      { label: 'Salvar relatório', className: 'btn-primary', onClick: async () => {
+        const desc = (document.getElementById('report-desc')?.value || '').trim();
+        if (!desc) { showToast('Descreva o problema.', 'error'); return; }
+        const rec = { id: uid('report'), bookId: currentBookId, type: 'report', cfiRange: sel.cfiRange, text: sel.text, note: desc, color: '#fca5a5', createdAt: Date.now(), updatedAt: Date.now() };
+        await saveAnnotation(rec);
+        await refreshBookData();
+        closeModal();
+        clearCurrentSelection();
+        showToast('Relatório salvo localmente.', 'success');
+      }}
+    ]
+  });
+}
+
+function showXRayForSelection() {
+  const sel = getSelectionContext();
+  const term = normalizeTerm(sel?.text || dom.lookupInput?.value || '');
+  if (!term) { showToast('Selecione um termo para consultar no X-Ray.', 'error'); return; }
+  setToolTab('xray'); setToolsOpen(true);
+  // Filter display by highlighting matches? simple: show matches at top via modal-like? just scroll; also open editor prefill.
+  const matches = xrayCache.filter(x => (x.name||'').toLowerCase().includes(term.toLowerCase()) || term.toLowerCase().includes((x.name||'').toLowerCase()));
+  if (matches.length) {
+    renderXRay();
+    showToast(`${matches.length} item(ns) X-Ray relacionado(s).`, 'success');
+  } else {
+    openXRayEditor(null, term);
+  }
+}
+
+async function handleSelectionAction(action) {
+  const sel = getSelectionContext();
+  const text = normalizeTerm(sel?.text || '');
+  switch (action) {
+    case 'dictionary':
+      if (!text) return showToast('Selecione um trecho.', 'error');
+      await lookupTerm(text);
+      break;
+    case 'wiki':
+      if (!text) return showToast('Selecione um trecho.', 'error');
+      dom.lookupInput.value = text;
+      setToolTab('lookup'); setToolsOpen(true);
+      dom.lookupResult.innerHTML = '<p class="tool-empty">Buscando na Wikipédia...</p>';
+      { const wiki = await fetchWikipediaSummary(text);
+        const url = wiki?.url || `https://pt.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(text)}`;
+        dom.lookupResult.innerHTML = wiki
+          ? `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-meta">${escapeHtml(wiki.title)}</div><div class="result-body">${escapeHtml(wiki.extract || '')}\n\n<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Abrir na Wikipédia</a></div></div>`
+          : `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-body">Sem resumo. <a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Pesquisar na Wikipédia</a></div></div>`; }
+      break;
+    case 'note':
+      await addNoteFromSelection();
+      break;
+    case 'highlight':
+      // show colors
+      dom.highlightColors?.classList.toggle('is-visible');
+      break;
+    case 'search':
+      if (!text) return showToast('Selecione um trecho.', 'error');
+      dom.bookSearchInput.value = text;
+      await searchInBook(text);
+      break;
+    case 'translate':
+      openTranslateForText(text);
+      break;
+    case 'share':
+      await shareSelection();
+      break;
+    case 'report':
+      await reportContentError();
+      break;
+    case 'xray':
+      showXRayForSelection();
+      break;
+    default:
+      break;
+  }
+}
+
 /* ===========================================
    SETTINGS
    =========================================== */
@@ -413,6 +1090,7 @@ function loadSettings() {
   merged.columns = Number(merged.columns) === 2 ? 2 : 1;
   merged.brightness = clamp(Number(merged.brightness) || DEFAULT_SETTINGS.brightness, 50, 120);
   merged.highContrast = !!merged.highContrast;
+  merged.wordWise = !!merged.wordWise;
   return merged;
 }
 
@@ -762,6 +1440,7 @@ function syncControls() {
   dom.italic.checked = !!settings.italic;
   dom.hyphens.checked = !!settings.hyphens;
   dom.highContrast.checked = !!settings.highContrast;
+  if (dom.settingWordWise) dom.settingWordWise.checked = !!settings.wordWise;
 
   // Segmented
   syncSegmented(dom.alignSegmented, 'align', settings.textAlign);
@@ -1087,6 +1766,9 @@ async function destroyCurrentBook() {
   // Save current position before tearing down
   saveCurrentPositionNow();
 
+  hideSelectionMenu();
+  closeModal();
+
   if (rendition) {
     try { rendition.destroy(); } catch { /* ignore */ }
     rendition = null;
@@ -1098,11 +1780,20 @@ async function destroyCurrentBook() {
   currentBookId = null;
   currentLocationsReady = false;
   tocItems = [];
+  annotationsCache = [];
+  vocabCache = [];
+  xrayCache = [];
+  currentSelection = null;
   dom.viewer.innerHTML = '';
   clearToc();
   setProgress(0, '—');
   dom.progressSlider.value = '0';
   dom.progressSlider.disabled = true;
+  renderAnnotations();
+  renderVocabulary();
+  renderXRay();
+  if (dom.searchResults) dom.searchResults.innerHTML = '';
+  if (dom.lookupResult) dom.lookupResult.innerHTML = '<p class="tool-empty">Selecione uma palavra no livro para ver definição, Wikipédia e referências.</p>';
 }
 
 async function goHome() {
@@ -1119,6 +1810,7 @@ async function goHome() {
   showReaderUI(false);
   clearToc();
   setSidebarOpen('toc', false);
+  setToolsOpen(false);
   await renderRecents();
 }
 
@@ -1185,7 +1877,12 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
       contents.document.addEventListener('click', (e) => {
         // Don't toggle when clicking links inside the book
         if (e.target && e.target.closest && e.target.closest('a')) return;
-        window.dispatchEvent(new CustomEvent('reader:page-click'));
+        const sel = contents.window?.getSelection?.();
+        const hasSelection = sel && !sel.isCollapsed && String(sel.toString() || '').trim().length > 0;
+        if (!hasSelection) {
+          window.dispatchEvent(new CustomEvent('reader:page-click'));
+          window.dispatchEvent(new CustomEvent('reader:selection-clear'));
+        }
       });
     } catch { /* ignore */ }
   });
@@ -1194,7 +1891,10 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   applyAppearance();
 
   // Events
-  rendition.on('relocated', handleRelocated);
+  rendition.on('relocated', (location) => {
+    hideSelectionMenu();
+    handleRelocated(location);
+  });
   rendition.on('rendered', (section) => {
     // Re-apply to be safe (some books override styles)
     try {
@@ -1204,6 +1904,23 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
       });
     } catch { /* ignore */ }
     if (section?.href) updateActiveToc(section.href);
+  });
+
+  rendition.on('selected', (cfiRange, contents) => {
+    try {
+      const text = normalizeTerm(contents?.window?.getSelection()?.toString() || '');
+      if (!text) { clearCurrentSelection(); return; }
+      currentSelection = { cfiRange, text, sectionHref: contents?.section?.href || '' };
+      showSelectionMenuForContents(contents);
+      if (dom.lookupInput) dom.lookupInput.value = text;
+
+      // Word Wise: auto-lookup single words
+      if (settings.wordWise && isSingleWord(text)) {
+        lookupTerm(text, { saveVocab: true }).catch(() => {});
+      }
+    } catch (err) {
+      console.warn('Erro ao capturar seleção:', err);
+    }
   });
 
   rendition.on('displayError', (err) => {
@@ -1263,6 +1980,9 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
 
   // Generate locations for progress (async)
   generateLocations();
+
+  // Load annotations / vocab / xray
+  await ensureBookDataLoaded();
 
   // On small screens, close sidebars to focus reading
   if (window.innerWidth <= 1024) {
@@ -1490,7 +2210,9 @@ function toggleSidebar(which) {
 function syncBackdrop() {
   const tocOpen = dom.tocPanel.getAttribute('aria-hidden') === 'false';
   const appearanceOpen = dom.appearancePanel.getAttribute('aria-hidden') === 'false';
-  const isMobile = window.innerWidth <= 1024;
+  const toolsOpen = dom.toolsPanel?.getAttribute('aria-hidden') === 'false';
+  const isMobile = window.innerWidth <= 1280; // tools panel overlays up to 1280
+  const tocMobile = window.innerWidth <= 1024;
   let backdrop = document.getElementById('sidebar-backdrop');
   const host = document.querySelector('.workspace') || document.body;
   if (!backdrop) {
@@ -1500,12 +2222,14 @@ function syncBackdrop() {
     backdrop.addEventListener('click', () => {
       setSidebarOpen('toc', false);
       setSidebarOpen('appearance', false);
+      setToolsOpen(false);
     });
     host.appendChild(backdrop);
   } else if (backdrop.parentElement !== host) {
     host.appendChild(backdrop);
   }
-  backdrop.classList.toggle('is-visible', isMobile && (tocOpen || appearanceOpen));
+  const show = (tocMobile && tocOpen) || (isMobile && (appearanceOpen || toolsOpen));
+  backdrop.classList.toggle('is-visible', !!show);
 }
 
 /* ===========================================
@@ -1848,6 +2572,9 @@ function wireEvents() {
   window.addEventListener('reader:page-click', () => {
     toggleProgressBarPeek();
   });
+  window.addEventListener('reader:selection-clear', () => {
+    clearCurrentSelection();
+  });
   dom.readerStage.addEventListener('click', (e) => {
     if (e.target.closest('.nav-arrow')) return;
     if (e.target.closest('.reader-footer-wrap')) return;
@@ -1874,6 +2601,63 @@ function wireEvents() {
       }
     });
   }
+
+  // Tools panel
+  dom.btnTools?.addEventListener('click', () => toggleTools(activeToolTab || 'lookup'));
+  dom.btnSearch?.addEventListener('click', () => { toggleTools('lookup'); setTimeout(()=>dom.bookSearchInput?.focus(), 50); });
+  dom.btnCloseTools?.addEventListener('click', () => setToolsOpen(false));
+  dom.toolTabs.forEach((btn) => btn.addEventListener('click', () => setToolTab(btn.dataset.toolTab)));
+
+  dom.btnLookup?.addEventListener('click', () => lookupTerm(dom.lookupInput?.value || ''));
+  dom.lookupInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); lookupTerm(dom.lookupInput.value); } });
+  dom.btnLookupWiki?.addEventListener('click', async () => {
+    const t = normalizeTerm(dom.lookupInput?.value || lastLookupTerm || getSelectionContext()?.text || '');
+    if (!t) return showToast('Digite ou selecione um termo.', 'error');
+    const wiki = await fetchWikipediaSummary(t);
+    const url = wiki?.url || `https://pt.wikipedia.org/wiki/Special:Search?search=${encodeURIComponent(t)}`;
+    if (wiki) {
+      dom.lookupResult.innerHTML = `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-meta">${escapeHtml(wiki.title)}</div><div class="result-body">${escapeHtml(wiki.extract || '')}\n\n<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Abrir na Wikipédia</a></div></div>`;
+    } else {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  });
+  dom.btnLookupTranslate?.addEventListener('click', () => openTranslateForText(dom.lookupInput?.value || lastLookupTerm || getSelectionContext()?.text || ''));
+  dom.btnLookupSearchBook?.addEventListener('click', () => { const t = normalizeTerm(dom.lookupInput?.value || ''); if (t) { dom.bookSearchInput.value = t; searchInBook(t); } });
+
+  dom.btnBookSearch?.addEventListener('click', () => searchInBook(dom.bookSearchInput?.value || ''));
+  dom.bookSearchInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); searchInBook(dom.bookSearchInput.value); } });
+
+  dom.btnVocabFlashcards?.addEventListener('click', openFlashcards);
+  dom.btnVocabClear?.addEventListener('click', async () => {
+    if (!currentBookId || !vocabCache.length) return;
+    if (!(await confirmModal('Limpar todo o vocabulário deste livro?','Limpar vocabulário'))) return;
+    for (const v of vocabCache) await deleteVocabEntry(v.id);
+    await refreshVocabOnly();
+  });
+  dom.btnXrayAdd?.addEventListener('click', () => {
+    if (!currentBookId) return showToast('Abra um livro primeiro.', 'error');
+    openXRayEditor(null, normalizeTerm(getSelectionContext()?.text || dom.lookupInput?.value || ''));
+  });
+
+  dom.settingWordWise?.addEventListener('change', (e) => { updateSetting({ wordWise: !!e.target.checked }); });
+
+  dom.selectionMenu?.addEventListener('mousedown', (e) => e.preventDefault());
+  dom.selectionMenu?.addEventListener('click', async (e) => {
+    const hl = e.target.closest('[data-hl]');
+    if (hl) { await addHighlight(hl.dataset.hl); return; }
+    const btn = e.target.closest('[data-action]');
+    if (!btn) return;
+    await handleSelectionAction(btn.dataset.action);
+  });
+
+  dom.modalClose?.addEventListener('click', closeModal);
+  dom.modalOverlay?.addEventListener('click', (e) => { if (e.target === dom.modalOverlay) closeModal(); });
+
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('#selection-menu')) return;
+    if (e.target.closest('.modal-overlay')) return;
+    if (!e.target.closest('#viewer-wrap') && !e.target.closest('.nav-arrow')) hideSelectionMenu();
+  });
 }
 
 /* ===========================================
