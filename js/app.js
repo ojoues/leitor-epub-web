@@ -1,4 +1,4 @@
-import { loadJson, saveJson, getPosition, savePosition } from './storage.js';
+import { loadJson, saveJson, getPosition, savePosition, loadPositions } from './storage.js';
 import {
   loadSavedFonts,
   importFontFile,
@@ -195,12 +195,35 @@ function sanitizeCssColor(value, fallback) {
 
 function getBookKey(bookInstance, file) {
   // Prefer metadata identifier; fall back to file fingerprint.
-  const id = bookInstance?.package?.metadata?.identifier;
+  const meta = bookInstance?.package?.metadata || bookInstance?.packaging?.metadata || {};
+  let id = meta.identifier;
+  if (id && typeof id === 'object') id = id.value || id['#text'] || id.identifier || '';
   if (id && String(id).trim()) return 'id:' + String(id).trim();
-  const name = file?.name || 'unknown';
+
+  const name = (file?.name || 'unknown').toLowerCase();
   const size = file?.size || 0;
-  const modified = file?.lastModified || 0;
-  return `file:${name}|${size}|${modified}`;
+  // Don't include lastModified: re-downloaded copies should still match.
+  return `file:${name}|${size}`;
+}
+
+function findSavedPosition(bookId, file) {
+  const direct = getPosition(bookId);
+  if (direct && direct.cfi) return direct;
+
+  // Backward-compat: older keys included lastModified (file:name|size|mtime)
+  const positions = loadPositions();
+  const name = (file?.name || '').toLowerCase();
+  const size = file?.size || 0;
+  const prefix = `file:${name}|${size}|`;
+  let best = null;
+  for (const [key, value] of Object.entries(positions)) {
+    if (!value || !value.cfi) continue;
+    if (key === bookId) return value;
+    if (name && key.startsWith(prefix)) {
+      if (!best || (value.updatedAt || 0) > (best.updatedAt || 0)) best = value;
+    }
+  }
+  return best;
 }
 
 function setLoading(visible) {
@@ -897,6 +920,9 @@ async function openEpubFile(file) {
 }
 
 async function destroyCurrentBook() {
+  // Save current position before tearing down
+  saveCurrentPositionNow();
+
   if (rendition) {
     try { rendition.destroy(); } catch { /* ignore */ }
     rendition = null;
@@ -1008,14 +1034,22 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   });
 
   // Restore position
-  const saved = getPosition(currentBookId);
+  const saved = findSavedPosition(currentBookId, file);
   const startCfi = saved?.cfi || undefined;
 
   try {
     await rendition.display(startCfi);
   } catch (err) {
-    console.warn('Falha ao restaurar posição, abrindo início:', err);
-    await rendition.display();
+    console.warn('Falha ao restaurar posição por CFI, tentando href/início:', err);
+    if (saved?.href) {
+      try {
+        await rendition.display(saved.href);
+      } catch {
+        await rendition.display();
+      }
+    } else {
+      await rendition.display();
+    }
   }
 
   showReaderUI(true);
@@ -1063,6 +1097,28 @@ async function generateLocations() {
 /* ===========================================
    NAVIGATION & PROGRESS
    =========================================== */
+function saveCurrentPositionNow() {
+  if (!rendition || !currentBookId) return;
+  try {
+    const location = rendition.currentLocation();
+    const cfi = location?.start?.cfi || '';
+    const href = location?.start?.href || '';
+    if (!cfi) return;
+    let percent = 0;
+    if (currentLocationsReady && book?.locations?.total > 0) {
+      try { percent = (book.locations.percentageFromCfi(cfi) || 0) * 100; } catch { percent = 0; }
+    }
+    savePosition(currentBookId, {
+      cfi,
+      href,
+      percent: clamp(percent, 0, 100),
+      title: currentBookMeta.title,
+    });
+  } catch {
+    // ignore
+  }
+}
+
 function handleRelocated(location) {
   if (!location || !book) return;
 
@@ -1088,8 +1144,8 @@ function handleRelocated(location) {
   const pageLabel = getPageLabel(location);
   setProgress(percent, pageLabel);
 
-  // Save position (debounced)
-  if (currentBookId && cfi && !isApplyingLocation) {
+  // Save position
+  if (currentBookId && cfi) {
     savePosition(currentBookId, {
       cfi,
       href,
@@ -1547,6 +1603,12 @@ function wireEvents() {
 
   // Keyboard
   document.addEventListener('keydown', handleKeydown);
+
+  // Persist reading position on exit/tab hide
+  window.addEventListener('beforeunload', saveCurrentPositionNow);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') saveCurrentPositionNow();
+  });
 
   // Resize: re-apply spread and backdrop
   const onResize = debounce(() => {

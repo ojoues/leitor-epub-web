@@ -49,6 +49,7 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  color-scheme: light;
 }
 
 body {
@@ -71,10 +72,11 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 
-input, select {
+input, select, textarea {
   font: inherit;
   color: inherit;
   margin: 0;
+  color-scheme: inherit;
 }
 
 img, svg {
@@ -355,11 +357,11 @@ input[type="color"]:focus-visible {
   overflow-x: hidden;
   padding: 16px 20px 24px;
   scrollbar-width: thin;
-  scrollbar-color: #d6d2ca transparent;
+  scrollbar-color: var(--app-border-strong) transparent;
 }
 .sidebar-body::-webkit-scrollbar { width: 8px; }
 .sidebar-body::-webkit-scrollbar-track { background: transparent; }
-.sidebar-body::-webkit-scrollbar-thumb { background: #d6d2ca; border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+.sidebar-body::-webkit-scrollbar-thumb { background: var(--app-border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
 
 /* Sidebar collapsed state (desktop) */
 .sidebar-left[aria-hidden="true"] {
