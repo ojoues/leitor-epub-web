@@ -1378,8 +1378,8 @@ input[type="color"]:focus-visible {
    =========================================== */
 .sidebar-backdrop {
   display: none;
-  position: fixed;
-  inset: 62px 0 0 0;
+  position: absolute;
+  inset: 0;
   background: rgba(30, 28, 24, 0.28);
   z-index: 15;
 }

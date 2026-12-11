@@ -1476,6 +1476,7 @@ function syncBackdrop() {
   const appearanceOpen = dom.appearancePanel.getAttribute('aria-hidden') === 'false';
   const isMobile = window.innerWidth <= 1024;
   let backdrop = document.getElementById('sidebar-backdrop');
+  const host = document.querySelector('.workspace') || document.body;
   if (!backdrop) {
     backdrop = document.createElement('div');
     backdrop.id = 'sidebar-backdrop';
@@ -1484,7 +1485,9 @@ function syncBackdrop() {
       setSidebarOpen('toc', false);
       setSidebarOpen('appearance', false);
     });
-    document.body.appendChild(backdrop);
+    host.appendChild(backdrop);
+  } else if (backdrop.parentElement !== host) {
+    host.appendChild(backdrop);
   }
   backdrop.classList.toggle('is-visible', isMobile && (tocOpen || appearanceOpen));
 }
