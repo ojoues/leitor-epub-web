@@ -312,7 +312,7 @@ input[type="color"]:focus-visible {
   flex-direction: column;
   min-height: 0;
   transition: margin var(--transition), transform var(--transition), opacity var(--transition);
-  z-index: 20;
+  z-index: 35;
 }
 .sidebar-right {
   border-right: none;
@@ -1276,7 +1276,7 @@ input[type="color"]:focus-visible {
     bottom: 0;
     height: 100%;
     box-shadow: var(--app-shadow-lg);
-    z-index: 25;
+    z-index: 35;
   }
   .sidebar-right[aria-hidden="true"] {
     margin-right: 0;
@@ -1293,7 +1293,7 @@ input[type="color"]:focus-visible {
     bottom: 0;
     height: 100%;
     box-shadow: var(--app-shadow-lg);
-    z-index: 25;
+    z-index: 35;
   }
   .sidebar-left[aria-hidden="true"] {
     margin-left: 0;
