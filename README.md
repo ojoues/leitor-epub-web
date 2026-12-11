@@ -46,6 +46,7 @@ Aplicação web completa para leitura de arquivos `.epub` diretamente no navegad
 - Modo tela cheia.
 - Atalhos de teclado.
 - Mensagens de erro/sucesso (toasts).
+- Lista de livros recentes na tela inicial (reabertura rápida).
 - Funciona localmente sem backend.
 
 ## Atalhos de teclado
@@ -120,6 +121,7 @@ Use a extensão "Live Server" e abra o `index.html`.
 ## Observações e limitações
 
 - A posição de leitura é salva por livro neste navegador. Para continuar exatamente de onde parou, abra o mesmo arquivo EPUB novamente.
+- Os livros abertos recentemente (incluindo o arquivo EPUB) são salvos localmente no navegador (IndexedDB) para aparecerem na tela inicial como "Recentes". Nenhum arquivo é enviado para a internet.
 - O app não envia arquivos para servidores; a leitura acontece localmente no navegador.
 - A renderização depende do suporte do navegador e da qualidade/estrutura do EPUB.
 - Alguns EPUBs com scripts ou recursos incomuns podem ter limitações de exibição.

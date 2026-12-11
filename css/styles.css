@@ -581,6 +581,117 @@ input[type="color"]:focus-visible {
   color: var(--app-text-soft);
 }
 
+/* Recent books */
+.recent-section {
+  width: min(720px, 100%);
+  margin-top: 34px;
+  text-align: left;
+  border-top: 1px solid var(--app-border);
+  padding-top: 20px;
+}
+.recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.recent-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--app-text);
+  letter-spacing: 0.01em;
+}
+.recent-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.recent-empty {
+  grid-column: 1 / -1;
+  font-size: 0.8rem;
+  color: var(--app-text-muted);
+  padding: 14px 2px;
+}
+.recent-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color var(--transition), background-color var(--transition), transform var(--transition);
+  min-width: 0;
+}
+.recent-item:hover {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-2);
+}
+.recent-item:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: 2px;
+}
+.recent-cover {
+  width: 42px;
+  height: 60px;
+  border-radius: 4px;
+  background: var(--app-muted-surface);
+  object-fit: cover;
+  flex-shrink: 0;
+  display: block;
+}
+.recent-cover-placeholder {
+  width: 42px;
+  height: 60px;
+  border-radius: 4px;
+  background: var(--app-muted-surface);
+  color: var(--app-text-soft);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.recent-info { min-width: 0; flex: 1; }
+.recent-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--app-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-meta {
+  font-size: 0.72rem;
+  color: var(--app-text-muted);
+  margin-top: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.recent-remove {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--app-text-soft);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.recent-remove:hover {
+  background: var(--app-danger-pale);
+  color: var(--app-danger);
+}
+
+@media (max-width: 720px) {
+  .recent-list { grid-template-columns: 1fr; }
+}
+
 /* Reader frame */
 .reader-frame {
   flex: 1;

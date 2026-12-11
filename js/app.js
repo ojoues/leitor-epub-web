@@ -1,4 +1,4 @@
-import { loadJson, saveJson, getPosition, savePosition, loadPositions } from './storage.js';
+import { loadJson, saveJson, getPosition, savePosition, loadPositions, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook } from './storage.js';
 import {
   loadSavedFonts,
   importFontFile,
@@ -102,6 +102,9 @@ const dom = {
   readerLoading: $('reader-loading'),
   dropOverlay: $('drop-overlay'),
   toastContainer: $('toast-container'),
+  recentSection: $('recent-section'),
+  recentList: $('recent-list'),
+  btnClearRecents: $('btn-clear-recents'),
 
   // Appearance controls
   themeSwatches: $('theme-swatches'),
@@ -229,6 +232,160 @@ function findSavedPosition(bookId, file) {
 function setLoading(visible) {
   dom.readerLoading.classList.toggle('is-visible', !!visible);
   dom.readerLoading.setAttribute('aria-hidden', visible ? 'false' : 'true');
+}
+
+async function blobUrlToDataUrl(url) {
+  if (!url) return null;
+  try {
+    const res = await fetch(url);
+    const blob = await res.blob();
+    if (!blob || blob.size === 0) return null;
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : null);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
+function formatRecentDate(ts) {
+  if (!ts) return '';
+  try {
+    return new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  } catch {
+    return '';
+  }
+}
+
+async function saveRecentFromOpen({ bookId, file, title, author, coverUrl, arrayBuffer }) {
+  if (!bookId || !arrayBuffer) return;
+  let coverDataUrl = null;
+  try { coverDataUrl = await blobUrlToDataUrl(coverUrl); } catch { coverDataUrl = null; }
+  const record = {
+    id: bookId,
+    title: title || file?.name?.replace(/\.epub$/i, '') || 'Sem título',
+    author: author || '',
+    fileName: file?.name || 'livro.epub',
+    size: file?.size || arrayBuffer.byteLength || 0,
+    coverDataUrl,
+    data: arrayBuffer,
+    lastOpened: Date.now(),
+  };
+  try {
+    await saveRecentBook(record);
+  } catch (err) {
+    console.warn('Não foi possível salvar recente:', err);
+  }
+}
+
+async function renderRecents() {
+  if (!dom.recentList) return;
+  let items = [];
+  try {
+    items = await getRecentBooks();
+  } catch (err) {
+    console.warn('Erro ao carregar recentes:', err);
+    items = [];
+  }
+
+  dom.recentList.innerHTML = '';
+  if (!items.length) {
+    const p = document.createElement('p');
+    p.className = 'recent-empty';
+    p.textContent = 'Seus livros abertos recentemente aparecerão aqui.';
+    dom.recentList.appendChild(p);
+    if (dom.btnClearRecents) dom.btnClearRecents.style.visibility = 'hidden';
+    return;
+  }
+
+  if (dom.btnClearRecents) dom.btnClearRecents.style.visibility = 'visible';
+
+  for (const item of items) {
+    const card = document.createElement('div');
+    card.className = 'recent-item';
+    card.tabIndex = 0;
+    card.setAttribute('role', 'button');
+    card.title = `Abrir "${item.title || item.fileName || 'livro'}"`;
+
+    if (item.coverDataUrl) {
+      const img = document.createElement('img');
+      img.className = 'recent-cover';
+      img.src = item.coverDataUrl;
+      img.alt = '';
+      img.loading = 'lazy';
+      card.appendChild(img);
+    } else {
+      const ph = document.createElement('div');
+      ph.className = 'recent-cover-placeholder';
+      ph.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5A2.5 2.5 0 0 1 6.5 8H20"/></svg>';
+      card.appendChild(ph);
+    }
+
+    const info = document.createElement('div');
+    info.className = 'recent-info';
+
+    const name = document.createElement('p');
+    name.className = 'recent-name';
+    name.textContent = item.title || item.fileName || 'Sem título';
+
+    const meta = document.createElement('p');
+    meta.className = 'recent-meta';
+    const author = item.author ? `${item.author} • ` : '';
+    meta.textContent = `${author}${formatRecentDate(item.lastOpened)}`;
+
+    info.appendChild(name);
+    info.appendChild(meta);
+    card.appendChild(info);
+
+    const removeBtn = document.createElement('button');
+    removeBtn.className = 'recent-remove';
+    removeBtn.type = 'button';
+    removeBtn.title = 'Remover dos recentes';
+    removeBtn.setAttribute('aria-label', `Remover ${item.title || 'livro'} dos recentes`);
+    removeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+    removeBtn.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      try {
+        await deleteRecentBook(item.id);
+        await renderRecents();
+      } catch (err) {
+        console.error(err);
+        showToast('Não foi possível remover o item.', 'error');
+      }
+    });
+    card.appendChild(removeBtn);
+
+    const openRecent = async () => {
+      try {
+        setLoading(true);
+        const full = await getRecentBook(item.id);
+        if (!full || !full.data) {
+          setLoading(false);
+          showToast('Não foi possível abrir este recente (arquivo não encontrado no cache).', 'error');
+          return;
+        }
+        const fakeFile = { name: full.fileName || item.fileName || 'livro.epub', size: full.size || 0, lastModified: full.lastOpened || 0 };
+        await loadBookFromArrayBuffer(full.data, fakeFile);
+      } catch (err) {
+        console.error('Erro ao abrir recente:', err);
+        setLoading(false);
+        showToast('Não foi possível abrir este livro recente.', 'error');
+      }
+    };
+
+    card.addEventListener('click', openRecent);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openRecent();
+      }
+    });
+
+    dom.recentList.appendChild(card);
+  }
 }
 
 /* ===========================================
@@ -1082,6 +1239,16 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
   dom.readerFrame.focus({ preventScroll: true });
 
   showToast('Livro aberto com sucesso.', 'success', 1800);
+
+  // Save to recent books (local browser cache/IndexedDB)
+  saveRecentFromOpen({
+    bookId: currentBookId,
+    file,
+    title: currentBookMeta.title,
+    author: currentBookMeta.author,
+    coverUrl,
+    arrayBuffer,
+  }).then(() => renderRecents()).catch((err) => console.warn('Falha ao salvar recente:', err));
 }
 
 async function generateLocations() {
@@ -1645,6 +1812,23 @@ function wireEvents() {
     if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
     toggleProgressBarPeek();
   });
+
+  // Recents
+  if (dom.btnClearRecents) {
+    dom.btnClearRecents.addEventListener('click', async () => {
+      const ok = window.confirm('Limpar a lista de livros recentes? Os arquivos salvos no cache local serão removidos desta lista.');
+      if (!ok) return;
+      try {
+        const items = await getRecentBooks();
+        for (const item of items) await deleteRecentBook(item.id);
+        await renderRecents();
+        showToast('Lista de recentes limpa.', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Não foi possível limpar os recentes.', 'error');
+      }
+    });
+  }
 }
 
 /* ===========================================
@@ -1683,6 +1867,9 @@ async function init() {
   // But TOC is useful: keep closed initially.
   setSidebarOpen('toc', false);
   setSidebarOpen('appearance', false);
+
+  // Recent books (local cache)
+  await renderRecents();
 
   // Initial responsive adjustments
   applySpread();

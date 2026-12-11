@@ -3,8 +3,10 @@
  */
 
 const DB_NAME = 'epub-reader-db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const FONT_STORE = 'fonts';
+const RECENT_STORE = 'recent-books';
+const MAX_RECENT_BOOKS = 10;
 
 function openDb() {
   return new Promise((resolve, reject) => {
@@ -13,6 +15,10 @@ function openDb() {
       const db = request.result;
       if (!db.objectStoreNames.contains(FONT_STORE)) {
         db.createObjectStore(FONT_STORE, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(RECENT_STORE)) {
+        const store = db.createObjectStore(RECENT_STORE, { keyPath: 'id' });
+        store.createIndex('lastOpened', 'lastOpened', { unique: false });
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -135,4 +141,66 @@ export function getPosition(bookId) {
   if (!bookId) return null;
   const positions = loadPositions();
   return positions[bookId] || null;
+}
+
+/* ---------- Recent books (IndexedDB) ---------- */
+
+export async function getRecentBooks() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RECENT_STORE, 'readonly');
+    const store = tx.objectStore(RECENT_STORE);
+    const request = store.getAll();
+    request.onsuccess = () => {
+      const items = Array.isArray(request.result) ? request.result : [];
+      // Sort by lastOpened desc
+      items.sort((a, b) => (b.lastOpened || 0) - (a.lastOpened || 0));
+      // Return without heavy data by default? We'll keep data but callers can ignore.
+      resolve(items);
+    };
+    request.onerror = () => reject(request.error || new Error('Não foi possível carregar os livros recentes.'));
+    tx.oncomplete = () => db.close();
+    tx.onabort = () => { const err = tx.error || new Error('Leitura cancelada.'); db.close(); reject(err); };
+  });
+}
+
+export async function getRecentBook(id) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(RECENT_STORE, 'readonly');
+    const store = tx.objectStore(RECENT_STORE);
+    const request = store.get(id);
+    request.onsuccess = () => resolve(request.result || null);
+    request.onerror = () => reject(request.error || new Error('Não foi possível carregar o livro recente.'));
+    tx.oncomplete = () => db.close();
+    tx.onabort = () => { const err = tx.error || new Error('Leitura cancelada.'); db.close(); reject(err); };
+  });
+}
+
+export async function saveRecentBook(record) {
+  if (!record || !record.id) return;
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(RECENT_STORE, 'readwrite');
+    const store = tx.objectStore(RECENT_STORE);
+    store.put(record);
+    tx.oncomplete = () => { db.close(); resolve(); };
+    tx.onerror = () => { const err = tx.error || new Error('Não foi possível salvar o livro recente.'); db.close(); reject(err); };
+    tx.onabort = () => { const err = tx.error || new Error('Operação cancelada.'); db.close(); reject(err); };
+  });
+  await trimRecentBooks(MAX_RECENT_BOOKS);
+}
+
+export async function deleteRecentBook(id) {
+  if (!id) return;
+  return dbRequest('readwrite', RECENT_STORE, (store) => store.delete(id));
+}
+
+async function trimRecentBooks(maxItems) {
+  const items = await getRecentBooks();
+  if (items.length <= maxItems) return;
+  const toDelete = items.slice(maxItems);
+  for (const item of toDelete) {
+    try { await deleteRecentBook(item.id); } catch { /* ignore */ }
+  }
 }
