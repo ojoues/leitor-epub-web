@@ -2836,7 +2836,6 @@ function wireEvents() {
 
   dom.settingWordWise?.addEventListener('change', (e) => { updateSetting({ wordWise: !!e.target.checked }); });
 
-  dom.selectionMenu?.addEventListener('mousedown', (e) => e.preventDefault());
   dom.selectionMenu?.addEventListener('click', async (e) => {
     const hl = e.target.closest('[data-hl]');
     if (hl) { await addHighlight(hl.dataset.hl); return; }
@@ -2848,7 +2847,6 @@ function wireEvents() {
   });
 
   // Kindle-style highlight dots (floating palette)
-  dom.highlightColors?.addEventListener('mousedown', (e) => e.preventDefault());
   dom.highlightColors?.addEventListener('click', async (e) => {
     const hl = e.target.closest('[data-hl]');
     if (hl) await addHighlight(hl.dataset.hl);
