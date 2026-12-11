@@ -1344,11 +1344,29 @@ function applyAppChromeTheme() {
   document.documentElement.style.colorScheme = theme === 'custom' ? 'light' : scheme;
 
   document.body.classList.toggle('app-high-contrast', !!settings.highContrast);
+
+  // Paper texture strength follows the theme: a bit more visible on light
+  // pages, subtler on dark ones (JS overrides the :root fallback).
+  document.documentElement.style.setProperty('--paper-texture', paperTextureUrl());
 }
 
 function paperTextureUrl() {
   // Paper-grain texture (Kindle-like sheet): fine grain + faint horizontal/vertical fibres.
-  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#n)' opacity='0.1'/><filter id='h'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#h)' opacity='0.06'/><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='0.22 0.012' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#v)' opacity='0.04'/></svg>`;
+  let lum = 1;
+  try {
+    const { bg } = getActiveColors();
+    const m = /^#([0-9a-f]{6})$/i.exec(String(bg || '').trim());
+    if (m) {
+      const n = parseInt(m[1], 16);
+      const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+      lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    }
+  } catch { /* keep defaults */ }
+  const strong = !settings.highContrast && lum > 0.6;
+  const oN = strong ? '0.16' : '0.1';
+  const oH = strong ? '0.09' : '0.06';
+  const oV = strong ? '0.06' : '0.04';
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#n)' opacity='${oN}'/><filter id='h'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#h)' opacity='${oH}'/><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='0.22 0.012' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(#v)' opacity='${oV}'/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 

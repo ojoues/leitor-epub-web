@@ -2,7 +2,7 @@
    BASE & TOKENS
    =========================================== */
 :root {
-  --paper-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23n)' opacity='0.1'/><filter id='h'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23h)' opacity='0.06'/><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='0.22 0.012' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23v)' opacity='0.04'/></svg>");
+  --paper-texture: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23n)' opacity='0.16'/><filter id='h'><feTurbulence type='fractalNoise' baseFrequency='0.012 0.22' numOctaves='2' seed='11' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23h)' opacity='0.09'/><filter id='v'><feTurbulence type='fractalNoise' baseFrequency='0.22 0.012' numOctaves='2' seed='4' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='240' height='240' filter='url(%23v)' opacity='0.06'/></svg>");
   --app-bg: #f6f5f1;
   --app-bg-subtle: #efeeea;
   --app-surface: #ffffff;
@@ -514,6 +514,17 @@ input[type="color"]:focus-visible {
   justify-content: center;
   background-image: var(--paper-texture);
 }
+/* Home screen (no book open): allow vertical scroll on short viewports so
+   the Recents list is never clipped/hidden. The book view stays fixed. */
+.reader-stage:has(> .empty-state:not(.is-hidden)) {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
+}
+.reader-stage:has(> .empty-state:not(.is-hidden))::-webkit-scrollbar { width: 8px; }
+.reader-stage:has(> .empty-state:not(.is-hidden))::-webkit-scrollbar-track { background: transparent; }
+.reader-stage:has(> .empty-state:not(.is-hidden))::-webkit-scrollbar-thumb { background: var(--app-border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
 
 /* Drop overlay */
 .drop-overlay {
@@ -556,7 +567,12 @@ input[type="color"]:focus-visible {
   display: flex;
   flex-direction: column;
   align-items: center;
+  /* Fallback scrolling inside the block itself (browsers without :has) */
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--app-border-strong) transparent;
 }
+.empty-state > * { flex-shrink: 0; }
 .empty-state.is-hidden { display: none; }
 .empty-icon {
   width: 96px;
@@ -707,6 +723,26 @@ input[type="color"]:focus-visible {
 
 @media (max-width: 720px) {
   .recent-list { grid-template-columns: 1fr; }
+}
+
+/* Short viewports (small laptop windows / zoomed screens): compact the home
+   screen first; if it still does not fit, the stage scrolls (see :has rules). */
+@media (max-height: 720px) {
+  .empty-state { padding: 24px; }
+  .empty-icon { width: 72px; height: 72px; margin-bottom: 16px; border-radius: 18px; }
+  .empty-title { font-size: 1.65rem; margin-bottom: 10px; }
+  .empty-text { margin-bottom: 18px; }
+  .recent-section { margin-top: 20px; padding-top: 14px; }
+}
+@media (max-height: 540px) {
+  .empty-state { padding: 16px 20px; }
+  .empty-icon { width: 48px; height: 48px; margin-bottom: 10px; border-radius: 12px; }
+  .empty-icon svg { width: 26px; height: 26px; }
+  .empty-eyebrow { margin-bottom: 6px; }
+  .empty-title { font-size: 1.4rem; margin-bottom: 8px; }
+  .empty-text { font-size: 0.88rem; margin-bottom: 14px; }
+  .recent-section { margin-top: 14px; padding-top: 12px; }
+  .recent-cover, .recent-cover-placeholder { height: 48px; }
 }
 
 /* Reader frame */
