@@ -814,14 +814,6 @@ input[type="color"]:focus-visible {
 .viewer .epub-container {
   overflow: hidden;
 }
-/* Disable the OS/browser long-press callout (Copy/Paste/Select) over the
-   reading area so our own selection palette/menu is used instead. */
-.reader-stage,
-.reader-frame,
-.viewer-wrap,
-.viewer {
-  -webkit-touch-callout: none;
-}
 
 .reader-loading {
   position: absolute;

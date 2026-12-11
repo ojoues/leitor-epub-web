@@ -1396,14 +1396,12 @@ function getReaderStylesheet() {
       'background-image': `${paperTextureUrl()} !important`,
       'background-repeat': 'repeat !important',
       'background-size': '240px 240px !important',
-      '-webkit-touch-callout': 'none !important',
     },
     'body': {
       'background': `${bg} !important`,
       'background-image': `${paperTextureUrl()} !important`,
       'background-repeat': 'repeat !important',
       'background-size': '240px 240px !important',
-      '-webkit-touch-callout': 'none !important',
       'color': `${text} !important`,
       'font-family': `${fontFamily} !important`,
       'font-size': `${fontSize}px !important`,
@@ -1418,9 +1416,6 @@ function getReaderStylesheet() {
       '-webkit-hyphens': `${hyphens} !important`,
       'word-wrap': 'break-word',
       'overflow-wrap': 'break-word',
-    },
-    '*': {
-      '-webkit-touch-callout': 'none !important',
     },
     'p': {
       'font-family': `${fontFamily} !important`,
@@ -1521,8 +1516,6 @@ function applyInlineBodyStyles(contents) {
   body.style.backgroundImage = paperTextureUrl();
   body.style.backgroundRepeat = 'repeat';
   body.style.backgroundSize = '240px 240px';
-  // Suppress the OS/browser long-press callout (Copy/Paste/...) inside the book
-  try { body.style.webkitTouchCallout = 'none'; doc.documentElement.style.webkitTouchCallout = 'none'; } catch { /* ignore */ }
   body.style.color = text;
   body.style.paddingLeft = margin + 'px';
   body.style.paddingRight = margin + 'px';
@@ -1788,9 +1781,11 @@ function isCoarsePointerDevice() {
 }
 
 // On touch devices the OS/browser shows its own selection toolbar
-// (Copy/Paste/Select all) over our Kindle-style palette. After the selection
-// has been captured (and stops changing), collapse the *native* ranges so
-// that toolbar disappears; our stored cfiRange/text keep working in the menu.
+// (Copy/Paste/Select all) over our Kindle-style palette. This is scheduled
+// ONLY when the finger is released (pointerup/touchend in the book), never
+// while touching/holding, so long-press selection and handle-dragging work
+// normally. Collapsing the *native* ranges dismisses that toolbar; our
+// stored cfiRange/text keep working in the menu.
 function scheduleCollapseNativeSelection(contents) {
   if (!contents || !isCoarsePointerDevice()) return;
   lastSelectedContents = contents;
@@ -1801,7 +1796,7 @@ function scheduleCollapseNativeSelection(contents) {
       lastSelectedContents?.window?.getSelection?.()?.removeAllRanges();
     } catch { /* ignore */ }
     setTimeout(() => { suppressNativeSelectionClear = false; }, 120);
-  }, 650);
+  }, 400);
 }
 
 function setProgressBarPeek(visible) {
@@ -2088,10 +2083,12 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
           window.dispatchEvent(new CustomEvent('reader:selection-clear'));
         }
       });
-      // Suppress the native long-press context menu / selection toolbar on touch devices
-      contents.document.addEventListener('contextmenu', (e) => {
-        if (isCoarsePointerDevice()) e.preventDefault();
-      });
+      // After the finger is released, dismiss the native selection toolbar
+      // (it overlaps our palette). Collapse is scheduled only on release, so
+      // long-press selection and handle-dragging work normally while touching.
+      const onRelease = () => scheduleCollapseNativeSelection(contents);
+      contents.document.addEventListener('pointerup', onRelease, { passive: true });
+      contents.document.addEventListener('touchend', onRelease, { passive: true });
     } catch { /* ignore */ }
   });
 
@@ -2127,7 +2124,6 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
       lastSelectedContents = contents;
       currentSelection = { cfiRange, text, sectionHref: contents?.section?.href || '' };
       showSelectionMenuForContents(contents);
-      scheduleCollapseNativeSelection(contents);
       if (dom.lookupInput) dom.lookupInput.value = text;
 
       // Word Wise: auto-lookup single words
@@ -2790,10 +2786,6 @@ function wireEvents() {
   // When focus enters viewer frame, keep it focusable
   dom.viewerWrap.addEventListener('click', () => {
     dom.readerFrame.focus({ preventScroll: true });
-  });
-  // Suppress the native long-press context menu around the reader on touch devices
-  dom.viewerWrap.addEventListener('contextmenu', (e) => {
-    if (isCoarsePointerDevice()) e.preventDefault();
   });
 
   // Toggle progress bar on click/tap in the reading area
