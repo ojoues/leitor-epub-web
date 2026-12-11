@@ -47,6 +47,10 @@ Aplicação web completa para leitura de arquivos `.epub` diretamente no navegad
 - Atalhos de teclado.
 - Mensagens de erro/sucesso (toasts).
 - Lista de livros recentes na tela inicial (reabertura rápida).
+- Menu ao selecionar texto: Dicionário/Smart Lookup, X-Ray, Wikipédia, nota, destaque colorido, busca no livro, tradução, compartilhamento e reporte de erro de conteúdo.
+- Notas e destaques salvos localmente por livro (também aplicados na renderização do livro).
+- Construtor de vocabulário (palavras consultadas, com modo flashcards).
+- Painel de ferramentas (Consulta / Notas / Vocabulário / X-Ray) acessível pelos botões de busca e ferramentas na barra superior.
 - Funciona localmente sem backend.
 
 ## Atalhos de teclado
