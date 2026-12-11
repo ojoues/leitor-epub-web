@@ -1665,6 +1665,23 @@ body.app-high-contrast .viewer {
 .hl-color:hover { transform: scale(1.18); }
 .hl-color:active { transform: scale(0.96); }
 .hl-color:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
+.hl-divider { width: 1px; height: 24px; background: var(--app-border-strong); flex-shrink: 0; }
+.hl-menu-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-text);
+  background: var(--app-surface-2);
+  border: 1px solid var(--app-border);
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+.hl-menu-btn:hover { background: var(--app-muted-surface); border-color: var(--app-border-strong); }
+.hl-menu-btn:focus-visible { outline: 2px solid var(--app-accent); outline-offset: 2px; }
 
 /* Modal */
 .modal-overlay {

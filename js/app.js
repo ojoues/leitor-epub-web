@@ -86,6 +86,7 @@ const dom = {
   btnAppearance: $('btn-appearance'),
   btnCloseAppearance: $('btn-close-appearance'),
   btnSelectionToggle: $('btn-selection-toggle'),
+  btnSelectionMenuInline: $('btn-selection-menu-inline'),
   btnFullscreen: $('btn-fullscreen'),
   tocPanel: $('toc-panel'),
   appearancePanel: $('appearance-panel'),
@@ -508,7 +509,64 @@ function hideSelectionMenu() {
     dom.selectionMenu.setAttribute('aria-hidden', 'true');
   }
   dom.btnSelectionToggle?.setAttribute('aria-expanded', 'false');
+  dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'false');
   hideKindleHighlightBar();
+}
+function closeSelectionMenuOnly() {
+  if (!dom.selectionMenu) return;
+  dom.selectionMenu.classList.remove('is-visible');
+  dom.selectionMenu.setAttribute('aria-hidden', 'true');
+  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'false');
+  dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'false');
+}
+function positionSelectionMenuBesideHighlightBar() {
+  const menu = dom.selectionMenu;
+  const bar = dom.highlightColors;
+  if (!menu) return;
+  if (!bar?.classList.contains('is-visible')) {
+    menu.style.left = '';
+    menu.style.top = '';
+    menu.style.right = '';
+    return;
+  }
+  const br = bar.getBoundingClientRect();
+  const mw = menu.offsetWidth || 220;
+  const mh = menu.offsetHeight || 260;
+  const gap = 8;
+  let left;
+  let top = br.top;
+  if (br.right + gap + mw <= window.innerWidth - 8) {
+    left = br.right + gap;
+  } else if (br.left - gap - mw >= 8) {
+    left = br.left - gap - mw;
+  } else {
+    left = clamp(br.left, 8, Math.max(8, window.innerWidth - mw - 8));
+    top = br.bottom + gap;
+  }
+  top = clamp(top, 70, Math.max(70, window.innerHeight - mh - 8));
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  menu.style.right = 'auto';
+}
+function openSelectionMenuBesideHighlightBar() {
+  if (!dom.selectionMenu) return;
+  // Make sure the Kindle color bar is showing so the menu can sit beside it
+  if (currentSelection && !dom.highlightColors?.classList.contains('is-visible')) {
+    showKindleHighlightBar();
+  }
+  dom.selectionMenu.classList.add('is-visible');
+  dom.selectionMenu.setAttribute('aria-hidden', 'false');
+  dom.btnSelectionToggle?.setAttribute('aria-expanded', 'true');
+  dom.btnSelectionMenuInline?.setAttribute('aria-expanded', 'true');
+  positionSelectionMenuBesideHighlightBar();
+}
+function toggleSelectionMenu() {
+  if (!dom.selectionMenu) return;
+  if (dom.selectionMenu.classList.contains('is-visible')) {
+    closeSelectionMenuOnly();
+  } else {
+    openSelectionMenuBesideHighlightBar();
+  }
 }
 function positionKindleHighlightBar(centerX, topY) {
   const bar = dom.highlightColors;
@@ -556,10 +614,16 @@ function showSelectionMenuForContents(contents) {
       currentSelection.anchorX = cx;
       currentSelection.anchorY = topY;
       showKindleHighlightBar(cx, topY);
+      if (dom.selectionMenu?.classList.contains('is-visible')) {
+        positionSelectionMenuBesideHighlightBar();
+      }
       return;
     }
   } catch { /* fall through to stored/fallback anchor */ }
   showKindleHighlightBar();
+  if (dom.selectionMenu?.classList.contains('is-visible')) {
+    positionSelectionMenuBesideHighlightBar();
+  }
 }
 
 function getSelectionContext() {
@@ -1076,10 +1140,9 @@ async function handleSelectionAction(action) {
       await addNoteFromSelection();
       break;
     case 'highlight': {
-      // Show the Kindle-style color dots near the selection
-      const wasVisible = dom.highlightColors?.classList.contains('is-visible');
-      hideSelectionMenu();
-      if (!wasVisible) showKindleHighlightBar();
+      // Close the options menu and keep/show the color dots beside the selection
+      closeSelectionMenuOnly();
+      showKindleHighlightBar();
       break;
     }
     case 'translate':
@@ -2436,15 +2499,9 @@ function wireEvents() {
   dom.btnAppearance.addEventListener('click', () => toggleSidebar('appearance'));
   dom.btnCloseAppearance.addEventListener('click', () => setSidebarOpen('appearance', false));
 
-  // Selection menu toggle (hamburger): options are stacked vertically, one below another
+  // Selection menu toggle (hamburger): options stacked vertically, shown beside the color dots
   if (dom.btnSelectionToggle) {
-    dom.btnSelectionToggle.addEventListener('click', () => {
-      const open = dom.selectionMenu.classList.contains('is-visible');
-      dom.selectionMenu.classList.toggle('is-visible', !open);
-      dom.selectionMenu.setAttribute('aria-hidden', open ? 'true' : 'false');
-      dom.btnSelectionToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
-      if (!open) hideKindleHighlightBar();
-    });
+    dom.btnSelectionToggle.addEventListener('click', () => toggleSelectionMenu());
   }
 
   // Home
@@ -2602,6 +2659,9 @@ function wireEvents() {
   const onResize = debounce(() => {
     applySpread();
     syncBackdrop();
+    if (dom.selectionMenu?.classList.contains('is-visible')) {
+      positionSelectionMenuBesideHighlightBar();
+    }
     // epub.js needs a resize nudge sometimes
     if (rendition) {
       try { rendition.resize(); } catch { /* ignore */ }
@@ -2693,7 +2753,9 @@ function wireEvents() {
     if (hl) { await addHighlight(hl.dataset.hl); return; }
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
-    await handleSelectionAction(btn.dataset.action);
+    const action = btn.dataset.action;
+    if (action !== 'highlight') hideSelectionMenu();
+    await handleSelectionAction(action);
   });
 
   // Kindle-style highlight dots (floating palette)
@@ -2701,6 +2763,11 @@ function wireEvents() {
   dom.highlightColors?.addEventListener('click', async (e) => {
     const hl = e.target.closest('[data-hl]');
     if (hl) await addHighlight(hl.dataset.hl);
+  });
+  // Hamburger inside the color palette: opens the options menu beside the palette
+  dom.btnSelectionMenuInline?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleSelectionMenu();
   });
 
   dom.modalClose?.addEventListener('click', closeModal);
