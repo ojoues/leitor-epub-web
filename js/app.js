@@ -17,9 +17,13 @@ const SETTINGS_KEY = 'epub-reader:settings';
 const LAST_BOOK_KEY = 'epub-reader:last-book-meta';
 
 const THEMES = {
-  light: { bg: '#ffffff', text: '#1f1f1f', name: 'Claro' },
-  sepia: { bg: '#f4ecd8', text: '#5b4636', name: 'Sépia' },
-  dark: { bg: '#1e1e1e', text: '#d6d3cd', name: 'Escuro' },
+  light:  { bg: '#ffffff', text: '#1f1f1f', name: 'Claro' },
+  sepia:  { bg: '#f4ecd8', text: '#5b4636', name: 'Sépia' },
+  cream:  { bg: '#faf6ee', text: '#3d3528', name: 'Creme' },
+  gray:   { bg: '#4a4a4a', text: '#e6e4e1', name: 'Cinza' },
+  dark:   { bg: '#1e1e1e', text: '#d6d3cd', name: 'Escuro' },
+  forest: { bg: '#1f2b24', text: '#d7e2d8', name: 'Floresta' },
+  navy:   { bg: '#182231', text: '#d8e1ea', name: 'Noite' },
 };
 
 const DEFAULT_SETTINGS = {
@@ -211,7 +215,7 @@ function loadSettings() {
   const saved = loadJson(SETTINGS_KEY, {});
   const merged = { ...DEFAULT_SETTINGS, ...saved };
   // Validate/sanitize
-  merged.theme = ['light', 'sepia', 'dark', 'custom'].includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme;
+  merged.theme = ['light', 'sepia', 'cream', 'gray', 'dark', 'forest', 'navy', 'custom'].includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme;
   merged.customBg = sanitizeCssColor(merged.customBg, DEFAULT_SETTINGS.customBg);
   merged.customText = sanitizeCssColor(merged.customText, DEFAULT_SETTINGS.customText);
   merged.fontFamily = typeof merged.fontFamily === 'string' && merged.fontFamily.trim() ? merged.fontFamily : DEFAULT_SETTINGS.fontFamily;
@@ -262,70 +266,118 @@ function getActiveColors() {
 
 function applyAppChromeTheme() {
   const { bg, text } = getActiveColors();
-  // App background follows the reading theme subtly
-  const isDark = settings.theme === 'dark';
-  const isSepia = settings.theme === 'sepia';
+  const theme = settings.theme;
 
   document.documentElement.style.setProperty('--reader-page-bg', bg);
   document.documentElement.style.setProperty('--reader-text', text);
   document.documentElement.style.setProperty('--reader-brightness', `${settings.brightness}%`);
   document.documentElement.style.setProperty('--reader-max-width', `${settings.maxWidth}px`);
 
-  if (isDark) {
-    document.documentElement.style.setProperty('--reader-bg', '#181818');
-    document.documentElement.style.setProperty('--app-bg', '#141414');
-    document.documentElement.style.setProperty('--app-bg-subtle', '#1d1d1d');
-    document.documentElement.style.setProperty('--app-surface', '#1a1a1a');
-    document.documentElement.style.setProperty('--app-surface-2', '#1e1e1e');
-    document.documentElement.style.setProperty('--app-border', '#333330');
-    document.documentElement.style.setProperty('--app-border-strong', '#4a4a46');
-    document.documentElement.style.setProperty('--app-text', '#e6e4df');
-    document.documentElement.style.setProperty('--app-text-muted', '#b0aea8');
-    document.documentElement.style.setProperty('--app-text-soft', '#8f8d88');
-    document.documentElement.style.setProperty('--app-accent', '#7fc5a9');
-    document.documentElement.style.setProperty('--app-accent-hover', '#98d6be');
-    document.documentElement.style.setProperty('--app-accent-pale', '#1f332d');
-    document.documentElement.style.setProperty('--app-danger', '#e07a6d');
-    document.documentElement.style.setProperty('--app-danger-pale', '#3a2523');
-  } else if (isSepia) {
-    document.documentElement.style.setProperty('--reader-bg', '#efe6d2');
-    document.documentElement.style.setProperty('--app-bg', '#f3ecde');
-    document.documentElement.style.setProperty('--app-bg-subtle', '#eee5d3');
-    document.documentElement.style.setProperty('--app-surface', '#fbf7ef');
-    document.documentElement.style.setProperty('--app-surface-2', '#f7f1e4');
-    document.documentElement.style.setProperty('--app-border', '#ddd2ba');
-    document.documentElement.style.setProperty('--app-border-strong', '#c9bda2');
-    document.documentElement.style.setProperty('--app-text', '#3f352b');
-    document.documentElement.style.setProperty('--app-text-muted', '#6e6256');
-    document.documentElement.style.setProperty('--app-text-soft', '#85796d');
-    document.documentElement.style.setProperty('--app-accent', '#5a7a57');
-    document.documentElement.style.setProperty('--app-accent-hover', '#4a6848');
-    document.documentElement.style.setProperty('--app-accent-pale', '#e6eee4');
-    document.documentElement.style.setProperty('--app-danger', '#b54a3c');
-    document.documentElement.style.setProperty('--app-danger-pale', '#f8ece8');
-  } else {
-    document.documentElement.style.setProperty('--reader-bg', '#f6f5f1');
-    document.documentElement.style.setProperty('--app-bg', '#f6f5f1');
-    document.documentElement.style.setProperty('--app-bg-subtle', '#efeeea');
-    document.documentElement.style.setProperty('--app-surface', '#ffffff');
-    document.documentElement.style.setProperty('--app-surface-2', '#fbfaf7');
-    document.documentElement.style.setProperty('--app-border', '#e3e1db');
-    document.documentElement.style.setProperty('--app-border-strong', '#cfcac0');
-    document.documentElement.style.setProperty('--app-text', '#1f1e1b');
-    document.documentElement.style.setProperty('--app-text-muted', '#6a6862');
-    document.documentElement.style.setProperty('--app-text-soft', '#8a8780');
-    document.documentElement.style.setProperty('--app-accent', '#2f6f5e');
-    document.documentElement.style.setProperty('--app-accent-hover', '#25584b');
-    document.documentElement.style.setProperty('--app-accent-pale', '#e7f1ee');
-    document.documentElement.style.setProperty('--app-danger', '#b54a3c');
-    document.documentElement.style.setProperty('--app-danger-pale', '#fbefed');
-  }
+  const setVars = (vars) => {
+    for (const [k, v] of Object.entries(vars)) {
+      document.documentElement.style.setProperty(k, v);
+    }
+  };
 
-  // Custom theme: keep app neutral but use custom page bg for viewer
-  if (settings.theme === 'custom') {
-    // keep light app chrome for usability; reader page uses custom colors
+  const common = {
+    light: {
+      '--reader-bg': '#f6f5f1', '--app-bg': '#f6f5f1', '--app-bg-subtle': '#efeeea',
+      '--app-surface': '#ffffff', '--app-surface-2': '#fbfaf7',
+      '--app-border': '#e3e1db', '--app-border-strong': '#cfcac0',
+      '--app-text': '#1f1e1b', '--app-text-muted': '#6a6862', '--app-text-soft': '#8a8780',
+      '--app-accent': '#2f6f5e', '--app-accent-hover': '#25584b', '--app-accent-pale': '#e7f1ee',
+      '--app-danger': '#b54a3c', '--app-danger-pale': '#fbefed',
+      '--app-control-bg': '#ffffff', '--app-control-bg-alt': '#efeeea',
+      '--app-control-track': '#d9d7d2', '--app-control-thumb-border': '#ffffff',
+      '--app-overlay-bg': 'rgba(246,245,241,0.92)', '--app-muted-surface': '#eceae5',
+      '--app-hover': 'rgba(0,0,0,0.035)', 'color-scheme': 'light',
+    },
+    sepia: {
+      '--reader-bg': '#efe6d2', '--app-bg': '#f3ecde', '--app-bg-subtle': '#eee5d3',
+      '--app-surface': '#fbf7ef', '--app-surface-2': '#f7f1e4',
+      '--app-border': '#ddd2ba', '--app-border-strong': '#c9bda2',
+      '--app-text': '#3f352b', '--app-text-muted': '#6e6256', '--app-text-soft': '#85796d',
+      '--app-accent': '#5a7a57', '--app-accent-hover': '#4a6848', '--app-accent-pale': '#e6eee4',
+      '--app-danger': '#b54a3c', '--app-danger-pale': '#f8ece8',
+      '--app-control-bg': '#fbf7ef', '--app-control-bg-alt': '#eee5d3',
+      '--app-control-track': '#d6ccb6', '--app-control-thumb-border': '#fbf7ef',
+      '--app-overlay-bg': 'rgba(243,236,222,0.94)', '--app-muted-surface': '#e9e0cc',
+      '--app-hover': 'rgba(63,53,43,0.05)', 'color-scheme': 'light',
+    },
+    cream: {
+      '--reader-bg': '#f5f0e6', '--app-bg': '#f8f4ea', '--app-bg-subtle': '#f0eadf',
+      '--app-surface': '#fffdf8', '--app-surface-2': '#faf6ee',
+      '--app-border': '#e6dcc8', '--app-border-strong': '#d2c5a8',
+      '--app-text': '#3a3328', '--app-text-muted': '#6f6658', '--app-text-soft': '#8a8072',
+      '--app-accent': '#8a6a3d', '--app-accent-hover': '#755731', '--app-accent-pale': '#f3eadc',
+      '--app-danger': '#b54a3c', '--app-danger-pale': '#fbefed',
+      '--app-control-bg': '#fffdf8', '--app-control-bg-alt': '#f0eadf',
+      '--app-control-track': '#ddd2bc', '--app-control-thumb-border': '#fffdf8',
+      '--app-overlay-bg': 'rgba(248,244,234,0.94)', '--app-muted-surface': '#ece4d4',
+      '--app-hover': 'rgba(58,51,40,0.05)', 'color-scheme': 'light',
+    },
+    gray: {
+      '--reader-bg': '#3f3f3f', '--app-bg': '#2f2f2f', '--app-bg-subtle': '#383838',
+      '--app-surface': '#3a3a3a', '--app-surface-2': '#404040',
+      '--app-border': '#555555', '--app-border-strong': '#6a6a6a',
+      '--app-text': '#eceae7', '--app-text-muted': '#cfcfca', '--app-text-soft': '#a8a8a3',
+      '--app-accent': '#9fd3bf', '--app-accent-hover': '#b7e2d2', '--app-accent-pale': '#33413c',
+      '--app-danger': '#f08a7d', '--app-danger-pale': '#4a2f2d',
+      '--app-control-bg': '#444444', '--app-control-bg-alt': '#333333',
+      '--app-control-track': '#666666', '--app-control-thumb-border': '#3a3a3a',
+      '--app-overlay-bg': 'rgba(47,47,47,0.94)', '--app-muted-surface': '#4a4a4a',
+      '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
+    },
+    dark: {
+      '--reader-bg': '#181818', '--app-bg': '#141414', '--app-bg-subtle': '#1d1d1d',
+      '--app-surface': '#1a1a1a', '--app-surface-2': '#1e1e1e',
+      '--app-border': '#333330', '--app-border-strong': '#4a4a46',
+      '--app-text': '#e6e4df', '--app-text-muted': '#b0aea8', '--app-text-soft': '#8f8d88',
+      '--app-accent': '#7fc5a9', '--app-accent-hover': '#98d6be', '--app-accent-pale': '#1f332d',
+      '--app-danger': '#e07a6d', '--app-danger-pale': '#3a2523',
+      '--app-control-bg': '#242424', '--app-control-bg-alt': '#2a2a2a',
+      '--app-control-track': '#4a4a46', '--app-control-thumb-border': '#1a1a1a',
+      '--app-overlay-bg': 'rgba(20,20,20,0.94)', '--app-muted-surface': '#2a2a2a',
+      '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
+    },
+    forest: {
+      '--reader-bg': '#1a241f', '--app-bg': '#16201b', '--app-bg-subtle': '#1d2923',
+      '--app-surface': '#1c2722', '--app-surface-2': '#21302a',
+      '--app-border': '#34453d', '--app-border-strong': '#4a6156',
+      '--app-text': '#e3ebe5', '--app-text-muted': '#b7c7be', '--app-text-soft': '#8fa39a',
+      '--app-accent': '#9bcf9a', '--app-accent-hover': '#b6e0b5', '--app-accent-pale': '#25382d',
+      '--app-danger': '#e08a7f', '--app-danger-pale': '#3d2a28',
+      '--app-control-bg': '#22302a', '--app-control-bg-alt': '#273630',
+      '--app-control-track': '#4a6156', '--app-control-thumb-border': '#1c2722',
+      '--app-overlay-bg': 'rgba(22,32,27,0.94)', '--app-muted-surface': '#2a3832',
+      '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
+    },
+    navy: {
+      '--reader-bg': '#141d2a', '--app-bg': '#111926', '--app-bg-subtle': '#182233',
+      '--app-surface': '#172131', '--app-surface-2': '#1c2940',
+      '--app-border': '#2f405a', '--app-border-strong': '#445a7a',
+      '--app-text': '#e4eaf1', '--app-text-muted': '#b9c7d8', '--app-text-soft': '#93a5bb',
+      '--app-accent': '#8fc2ff', '--app-accent-hover': '#add4ff', '--app-accent-pale': '#21324a',
+      '--app-danger': '#f08a7d', '--app-danger-pale': '#3f2a2f',
+      '--app-control-bg': '#1d2a3d', '--app-control-bg-alt': '#22324a',
+      '--app-control-track': '#445a7a', '--app-control-thumb-border': '#172131',
+      '--app-overlay-bg': 'rgba(17,25,38,0.94)', '--app-muted-surface': '#24344a',
+      '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
+    },
+  };
+
+  const selected = common[theme] || common.light;
+  setVars(selected);
+
+  // Custom theme: keep app chrome neutral but use custom colors in the reading page.
+  if (theme === 'custom') {
+    setVars(common.light);
     document.documentElement.style.setProperty('--reader-bg', '#efeeea');
   }
+
+  // Ensure color-scheme is applied on root (helps native form controls)
+  const scheme = (common[theme] && common[theme]['color-scheme']) || 'light';
+  document.documentElement.style.colorScheme = theme === 'custom' ? 'light' : scheme;
 
   document.body.classList.toggle('app-high-contrast', !!settings.highContrast);
 }
@@ -400,7 +452,7 @@ function getReaderStylesheet() {
       'hyphens': 'none !important',
     },
     'a': {
-      'color': `${settings.theme === 'dark' ? '#8fd3bf' : settings.theme === 'sepia' ? '#6a5a3a' : '#2f6f5e'} !important`,
+      'color': `${({ dark: '#8fd3bf', gray: '#b7e6d4', forest: '#a8d9a7', navy: '#9fcbff', sepia: '#7a6242', cream: '#8a6a3d', light: '#2f6f5e', custom: '#2f6f5e' })[settings.theme] || '#2f6f5e'} !important`,
     },
     'img, svg, video': {
       'max-width': '100% !important',
@@ -415,7 +467,7 @@ function getReaderStylesheet() {
       'white-space': 'pre-wrap !important',
     },
     'blockquote': {
-      'border-left-color': `${settings.theme === 'dark' ? '#555' : '#cfcac0'} !important`,
+      'border-left-color': `${['dark','gray','forest','navy'].includes(settings.theme) ? '#6a6a6a' : '#cfcac0'} !important`,
     },
     'table': {
       'max-width': '100% !important',

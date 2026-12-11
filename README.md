@@ -9,12 +9,12 @@ Aplicação web completa para leitura de arquivos `.epub` diretamente no navegad
 - Renderização do conteúdo do livro no navegador (capítulos, imagens e estilos internos do EPUB).
 - Sumário (TOC) com navegação por capítulos/seções.
 - Navegação por página anterior/próxima e por capítulo anterior/próximo.
-- Barra de progresso com percentual e indicador de localização.
+- Barra de progresso com percentual e indicador de localização (oculta por padrão; aparece ao passar o mouse na área inferior ou ao clicar/tocar na área de leitura).
 - Salvamento automático da posição de leitura por livro (retoma ao reabrir o mesmo livro).
 - Exibição de título, autor e capa (quando disponíveis nos metadados).
 
 ### Personalização de aparência (em tempo real)
-- Temas: claro, escuro, sépia e personalizado.
+- Temas: claro, sépia, creme, cinza, escuro, floresta, noite e personalizado.
 - Cores personalizadas de texto e fundo.
 - Seleção de fonte (fontes do app/sistema + fontes importadas).
 - Tamanho da fonte (slider e campo numérico).
