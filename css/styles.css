@@ -703,6 +703,15 @@ input[type="color"]:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.recent-progress {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--app-accent);
+  margin-top: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .recent-remove {
   width: 28px;
   height: 28px;
@@ -737,6 +746,7 @@ input[type="color"]:focus-visible {
   .recent-cover, .recent-cover-placeholder { width: 52px; height: 74px; }
   .recent-name { font-size: 0.9rem; }
   .recent-meta { font-size: 0.78rem; }
+  .recent-progress { font-size: 0.78rem; }
 }
 
 @media (max-width: 720px) {

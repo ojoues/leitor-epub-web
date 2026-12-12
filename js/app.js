@@ -383,8 +383,20 @@ async function renderRecents() {
     const author = item.author ? `${item.author} • ` : '';
     meta.textContent = `${author}${formatRecentDate(item.lastOpened)}`;
 
+    const progress = document.createElement('p');
+    progress.className = 'recent-progress';
+    let percent = 0;
+    try {
+      const saved = findSavedPosition(item.id, { name: item.fileName, size: item.size });
+      if (saved && typeof saved.percent === 'number' && Number.isFinite(saved.percent)) {
+        percent = clamp(saved.percent, 0, 100);
+      }
+    } catch { percent = 0; }
+    progress.textContent = `${formatPercent(percent)} lido`;
+
     info.appendChild(name);
     info.appendChild(meta);
+    info.appendChild(progress);
     card.appendChild(info);
 
     const removeBtn = document.createElement('button');
