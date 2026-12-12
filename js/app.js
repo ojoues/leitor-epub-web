@@ -68,6 +68,8 @@ let activeToolTab = 'lookup';
 let lastLookupTerm = '';
 let linkBackStack = []; // [{ cfi, originFile, originIds, targetFile, targetFragment }] pages to return to after internal-link jumps (footnotes/endnotes)
 let modalOpenedAt = 0; // guards against the synthesized click of the very tap that opened the modal (mobile tap-through)
+let topbarHideTimer = null;
+let lastTopbarScheduleAt = 0;
 let lastAnnotationOpen = { id: null, at: 0 }; // dedupes epub.js firing annotation handlers on both touchstart and click for one tap
 
 /* ===========================================
@@ -78,6 +80,7 @@ const $ = (id) => document.getElementById(id);
 const dom = {
   app: $('app'),
   fileInput: $('file-input'),
+  topbar: $('topbar'),
   btnOpen: $('btn-open'),
   btnOpenEmpty: $('btn-open-empty'),
   btnToc: $('btn-toc'),
@@ -1901,7 +1904,64 @@ async function handleRemoveFont(fontId) {
 /* ===========================================
    BOOK LOADING & RENDERING
    =========================================== */
+/* Topbar auto-hide while reading: hides 2s after the last interaction;
+   on desktop it reappears when the mouse is over the top region, on mobile
+   when the reading area is tapped. Always visible on the home screen. */
+function isBookOpen() {
+  return document.body.classList.contains('book-open');
+}
+function setTopbarHidden(hidden) {
+  const shouldHide = !!hidden && isBookOpen();
+  document.body.classList.toggle('topbar-is-hidden', shouldHide);
+  try { dom.topbar?.toggleAttribute('inert', shouldHide); } catch { /* older browsers */ }
+  if (shouldHide && dom.topbar?.contains(document.activeElement)) {
+    try { document.activeElement?.blur?.(); } catch { /* ignore */ }
+  }
+}
+function clearTopbarHideTimer() {
+  if (topbarHideTimer) { clearTimeout(topbarHideTimer); topbarHideTimer = null; }
+}
+function scheduleTopbarHide() {
+  if (!isBookOpen()) return;
+  const now = Date.now();
+  if (topbarHideTimer && now - lastTopbarScheduleAt < 200) return; // throttle mousemove resets
+  lastTopbarScheduleAt = now;
+  clearTopbarHideTimer();
+  topbarHideTimer = setTimeout(() => {
+    topbarHideTimer = null;
+    // Focus inside the topbar keeps it visible; focusout reschedules.
+    if (dom.topbar?.contains(document.activeElement)) return;
+    setTopbarHidden(true);
+  }, 2000);
+}
+function pokeTopbar() {
+  if (!isBookOpen()) return;
+  setTopbarHidden(false);
+  scheduleTopbarHide();
+}
+function handleTopbarMouseMoveAt(clientY) {
+  if (!isBookOpen() || !isFinePointerDevice()) return;
+  if (clientY < 70) {
+    // Mouse over the topbar/peek region: show and keep visible while there.
+    if (document.body.classList.contains('topbar-is-hidden')) setTopbarHidden(false);
+    clearTopbarHideTimer();
+  } else {
+    scheduleTopbarHide();
+  }
+}
+function handleTopbarMouseMove(event) {
+  handleTopbarMouseMoveAt(event.clientY);
+}
+
 function showReaderUI(hasBook) {
+  document.body.classList.toggle('book-open', !!hasBook);
+  if (hasBook) {
+    setTopbarHidden(false);
+    scheduleTopbarHide();
+  } else {
+    clearTopbarHideTimer();
+    setTopbarHidden(false);
+  }
   dom.emptyState.classList.toggle('is-hidden', hasBook);
   dom.readerFrame.classList.toggle('is-visible', hasBook);
   dom.readerFooterWrap.classList.toggle('is-visible', hasBook);
@@ -2264,6 +2324,13 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
           if (t) onSwipeEnd(t.clientX, t.clientY);
         }, { passive: true });
       }
+      // Mouse movement inside the book page never reaches the parent
+      // document, so drive the topbar auto-hide from here as well, mapping
+      // the iframe-local Y to a viewport Y via the iframe's own offset.
+      contents.document.addEventListener('mousemove', (e) => {
+        const frameTop = contents.document.defaultView?.frameElement?.getBoundingClientRect()?.top || 0;
+        handleTopbarMouseMoveAt(frameTop + (e.clientY || 0));
+      }, { passive: true });
       // Internal-link jumps (footnotes/endnotes jump to another page):
       // remember the page being read before epub.js navigates, so the
       // "Voltar para onde estava" button can return to it. Capture phase
@@ -3150,8 +3217,27 @@ function wireEvents() {
     dom.readerFrame.focus({ preventScroll: true });
   });
 
-  // Toggle progress bar on click/tap in the reading area
+  // Topbar auto-hide: desktop reappears on hover over the top region (and
+  // hides 2s after the mouse leaves it / stops moving); never hide while a
+  // topbar control has focus.
+  document.addEventListener('mousemove', handleTopbarMouseMove, { passive: true });
+  document.addEventListener('keydown', (e) => {
+    // Keyboard users tabbing through controls must be able to reveal the
+    // hidden topbar (its controls are inert/visibility-hidden while hidden).
+    if (e.key === 'Tab' && isBookOpen()) setTopbarHidden(false);
+  });
+  dom.topbar?.addEventListener('focusin', () => {
+    setTopbarHidden(false);
+    clearTopbarHideTimer();
+  });
+  dom.topbar?.addEventListener('focusout', (e) => {
+    if (!dom.topbar.contains(e.relatedTarget)) scheduleTopbarHide();
+  });
+
+  // Toggle progress bar on click/tap in the reading area; on mobile a tap
+  // also brings the topbar back (it auto-hides again after 2s).
   window.addEventListener('reader:page-click', () => {
+    if (isCoarsePointerDevice()) pokeTopbar();
     toggleProgressBarPeek();
   });
   window.addEventListener('reader:selection-clear', () => {
@@ -3163,6 +3249,7 @@ function wireEvents() {
     if (e.target.closest('button')) return;
     if (e.target.closest('a')) return;
     if (e.target.closest('input')) return;
+    if (isCoarsePointerDevice()) pokeTopbar();
     if (!dom.readerFooterWrap.classList.contains('is-visible')) return;
     toggleProgressBarPeek();
   });

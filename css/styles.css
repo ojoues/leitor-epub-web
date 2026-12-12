@@ -236,6 +236,27 @@ input[type="color"]:focus-visible {
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
   z-index: 40;
+  transition: margin-top 220ms ease, visibility 0s linear 0s;
+}
+/* Auto-hidden topbar while reading (desktop: hover the top edge or move the
+   mouse; mobile: tap the reading area — see app.js topbar auto-hide logic).
+   Collapsing margin-top lets the reader reclaim the space. */
+body.book-open.topbar-is-hidden .topbar {
+  margin-top: -62px;
+  visibility: hidden;
+  transition: margin-top 220ms ease, visibility 0s linear 220ms;
+}
+.topbar-peek { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  body.book-open.topbar-is-hidden .topbar-peek {
+    display: block;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 28px;
+    z-index: 41;
+  }
 }
 .topbar-left {
   display: flex;
