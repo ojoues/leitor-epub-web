@@ -1092,12 +1092,11 @@ async function shareSelection() {
   const title = currentBookMeta.title || 'Trecho do livro';
   const author = currentBookMeta.author ? ` (${currentBookMeta.author})` : '';
   const text = `"${sel.text}"\n\n— ${title}${author}`;
+  // Only title (book name) + text (the selected excerpt, followed by the
+  // book name/author inside the text itself). Do not add a url field: many
+  // share targets prioritize the URL and drop the text, which would send
+  // only the link to this site instead of the excerpt from the book.
   const shareData = { title, text };
-  // Desktop share UIs list targets that accept a URL as well as text, so
-  // include the page URL on http(s). Never include a file:// URL.
-  if (location.protocol === 'http:' || location.protocol === 'https:') {
-    shareData.url = location.href;
-  }
 
   // Invoke the operating system's native share sheet (Web Share API), which
   // offers every installed app that accepts shared text/URLs. This must be
