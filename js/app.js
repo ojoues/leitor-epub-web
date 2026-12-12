@@ -66,6 +66,8 @@ let xrayCache = [];
 let activeToolTab = 'lookup';
 let lastLookupTerm = '';
 let linkBackStack = []; // [{ cfi, originFile, originIds, targetFile, targetFragment }] pages to return to after internal-link jumps (footnotes/endnotes)
+let modalOpenedAt = 0; // guards against the synthesized click of the very tap that opened the modal (mobile tap-through)
+let lastAnnotationOpen = { id: null, at: 0 }; // dedupes epub.js firing annotation handlers on both touchstart and click for one tap
 
 /* ===========================================
    DOM
@@ -444,6 +446,15 @@ function uid(prefix='id') { return prefix + ':' + Date.now().toString(36) + ':' 
 function normalizeTerm(s) { return String(s || '').trim().replace(/\s+/g,' '); }
 function isSingleWord(s) { const t = normalizeTerm(s); return !!t && t.length <= 40 && /^[\p{L}\p{N}'-]+$/u.test(t); }
 
+function isModalJustOpened() {
+  // On touch devices a tap fires touchstart (which epub.js uses to open the
+  // annotation popup) and then a synthesized click a few ms later. That
+  // click lands on whatever is now under the finger — the freshly opened
+  // modal/backdrop — and would instantly close it (or even press a button
+  // such as Excluir). Ignore modal clicks in this short window.
+  return Date.now() - modalOpenedAt < 700;
+}
+
 function openModal({ title, bodyHtml, actions = [] }) {
   dom.modalTitle.textContent = title || '';
   dom.modalBody.innerHTML = bodyHtml || '';
@@ -453,9 +464,10 @@ function openModal({ title, bodyHtml, actions = [] }) {
     btn.className = a.className || 'btn-secondary';
     btn.type = 'button';
     btn.textContent = a.label;
-    btn.addEventListener('click', () => a.onClick && a.onClick());
+    btn.addEventListener('click', () => { if (isModalJustOpened()) return; a.onClick && a.onClick(); });
     dom.modalActions.appendChild(btn);
   }
+  modalOpenedAt = Date.now();
   dom.modalOverlay.classList.add('is-visible');
   dom.modalOverlay.setAttribute('aria-hidden', 'false');
 }
@@ -703,6 +715,9 @@ function applyAnnotationsToRendition() {
 function openAnnotationFromCfi(id) {
   const a = annotationsCache.find(x => x.id === id);
   if (!a) return;
+  const now = Date.now();
+  if (lastAnnotationOpen.id === id && now - lastAnnotationOpen.at < 700) return;
+  lastAnnotationOpen = { id, at: now };
   openAnnotationModal(a);
 }
 function openAnnotationModal(a) {
@@ -3145,8 +3160,8 @@ function wireEvents() {
     toggleSelectionMenu();
   });
 
-  dom.modalClose?.addEventListener('click', closeModal);
-  dom.modalOverlay?.addEventListener('click', (e) => { if (e.target === dom.modalOverlay) closeModal(); });
+  dom.modalClose?.addEventListener('click', () => { if (!isModalJustOpened()) closeModal(); });
+  dom.modalOverlay?.addEventListener('click', (e) => { if (e.target === dom.modalOverlay && !isModalJustOpened()) closeModal(); });
 
   document.addEventListener('click', (e) => {
     if (e.target.closest('#selection-menu')) return;
