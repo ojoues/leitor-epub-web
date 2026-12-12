@@ -236,15 +236,22 @@ input[type="color"]:focus-visible {
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
   z-index: 40;
-  transition: margin-top 220ms ease, visibility 0s linear 0s;
+  /* Fixed overlay (out of flow): showing/hiding it never changes the
+     workspace/reader height, so the book never repaginates and the text
+     stays exactly in place when the bar slides away. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  transform: translateY(0);
+  transition: transform 220ms ease, visibility 0s linear 0s;
 }
 /* Auto-hidden topbar while reading (desktop: hover the top edge or move the
-   mouse; mobile: tap the reading area — see app.js topbar auto-hide logic).
-   Collapsing margin-top lets the reader reclaim the space. */
+   mouse; mobile: tap the reading area — see app.js topbar auto-hide logic). */
 body.book-open.topbar-is-hidden .topbar {
-  margin-top: -62px;
+  transform: translateY(-100%);
   visibility: hidden;
-  transition: margin-top 220ms ease, visibility 0s linear 220ms;
+  transition: transform 220ms ease, visibility 0s linear 220ms;
 }
 .topbar-peek { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -337,6 +344,8 @@ body.book-open.topbar-is-hidden .topbar {
 .sidebar {
   width: 320px;
   min-width: 320px;
+  /* Clear the fixed topbar overlay zone at the top of the viewport */
+  padding-top: 62px;
   background: var(--app-surface);
   border-right: 1px solid var(--app-border);
   display: flex;
