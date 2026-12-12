@@ -1716,7 +1716,7 @@ function getReaderStylesheet() {
   const fontWeight = clamp(Number(settings.fontWeight) || 400, 300, 900);
   const fontStyle = settings.italic ? 'italic' : 'normal';
   const hyphens = settings.hyphens ? 'auto' : 'manual';
-  const margin = clamp(Number(settings.margin) || 48, 16, 120);
+  const margin = effectiveBookSideMargin();
   const highContrastExtra = settings.highContrast
     ? 'body { text-rendering: optimizeLegibility; } img, svg, video { filter: contrast(1.05); }'
     : '';
@@ -1838,28 +1838,46 @@ function applyAppearance() {
   }
 }
 
+function effectiveBookSideMargin() {
+  const margin = clamp(Number(settings.margin) || 48, 16, 120);
+  if (settings.columns !== 2) return margin;
+  const viewerWidth = dom.viewer?.clientWidth || window.innerWidth;
+  if (!viewerWidth || viewerWidth < 720) return margin;
+  // epub.js lays the spread out as CSS columns filling the body content
+  // box: two columns only fit if the side padding leaves room for
+  // 2*columnWidth + gap. Its own intended side padding is gap/2 (gap is
+  // viewportWidth/12), so cap the book margin there (minus a small safety
+  // margin for rounding) whenever the two-column spread is active.
+  const gap = Math.floor(viewerWidth / 12);
+  return Math.max(12, Math.min(margin, Math.floor(gap / 2) - 2));
+}
+
 function applyInlineBodyStyles(contents) {
   const doc = contents?.document;
   if (!doc || !doc.body) return;
   const { bg, text } = getActiveColors();
-  const margin = clamp(Number(settings.margin) || 48, 16, 120);
+  const margin = effectiveBookSideMargin();
   const body = doc.body;
   body.style.background = bg;
   body.style.backgroundImage = paperTextureUrl();
   body.style.backgroundRepeat = 'repeat';
   body.style.backgroundSize = '240px 240px';
   body.style.color = text;
-  body.style.paddingLeft = margin + 'px';
-  body.style.paddingRight = margin + 'px';
+  body.style.setProperty('padding-left', margin + 'px', 'important');
+  body.style.setProperty('padding-right', margin + 'px', 'important');
 }
 
 function applySpread() {
   if (!rendition) return;
-  const wide = window.innerWidth >= 1100;
-  const wantTwo = settings.columns === 2 && wide;
   try {
-    if (wantTwo) {
-      rendition.spread('auto', 900);
+    if (settings.columns === 2) {
+      // epub.js only spreads into two pages when the actual viewer width
+      // reaches this minimum (it falls back to one page below it, e.g. on
+      // phones or with a narrow column). 720px keeps each page >= ~360px
+      // while still activating at the default 860px column width — the
+      // previous 900px minimum was unreachable there, so "2 colunas"
+      // looked identical to "1 coluna".
+      rendition.spread('auto', 720);
     } else {
       rendition.spread('none');
     }
