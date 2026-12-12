@@ -50,7 +50,7 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 - Atalhos de teclado.
 - Mensagens de erro/sucesso (toasts).
 - Lista de livros recentes na tela inicial (reabertura rápida); no desktop o campo Recentes é mais largo para mostrar o nome completo dos livros nos cards.
-- Opções ao selecionar texto em botão hambúrguer (Dicionário, Traduzir, Destacar, Nota, Wikipédia, Compartilhar), uma abaixo da outra, exibidas ao lado das opções de cores de marcação, com largura ajustada ao maior nome da lista. O Compartilhar usa a folha de compartilhamento do sistema (Web Share API) quando disponível; nos navegadores sem ela (ex.: Firefox no desktop), abre opções com os apps de e-mail/mensagens do sistema, WhatsApp ou copiar o texto.
+- Opções ao selecionar texto em botão hambúrguer (Dicionário, Traduzir, Destacar, Nota, Wikipédia, Compartilhar), uma abaixo da outra, exibidas ao lado das opções de cores de marcação, com largura ajustada ao maior nome da lista. O Compartilhar chama diretamente a folha de compartilhamento nativa do sistema/navegador (Web Share API, `navigator.share`) com o trecho selecionado, oferecendo todos os apps instalados que aceitam esse tipo de conteúdo; navegadores que não expõem essa API (ex.: Firefox no desktop) exibem apenas um aviso.
 - Destaque no estilo Kindle: ao selecionar o texto, aparecem 6 bolinhas de cores para escolher a marcação.
 - Textura sutil de papel de livro ao fundo de todos os temas (incluindo dentro do livro).
 - Favicon profissional (SVG/ICO/PNG + manifest) e ícone de livro aberto nos botões de abrir EPUB.

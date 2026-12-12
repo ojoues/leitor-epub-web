@@ -1086,61 +1086,6 @@ async function searchInBook(term) {
 }
 
 /* Share / report / translate */
-async function copyTextToClipboard(text) {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(text);
-      return true;
-    }
-  } catch { /* fall through to the legacy fallback below */ }
-  try {
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    ta.setSelectionRange(0, ta.value.length);
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return !!ok;
-  } catch {
-    return false;
-  }
-}
-
-function openShareOptionsModal({ title, text }) {
-  // Fallback for browsers without the Web Share API (e.g. Firefox and
-  // Chrome on desktop, where navigator.share does not exist): offer the
-  // operating system's own app handlers (e-mail/Messages via mailto:/sms:,
-  // which open the default system apps), WhatsApp, or copying the text.
-  const mailtoUrl = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
-  const smsUrl = `sms:?&body=${encodeURIComponent(text)}`;
-  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
-  openModal({
-    title: 'Compartilhar trecho',
-    bodyHtml: `
-      <div class="modal-quote">${escapeHtml(text)}</div>
-      <p class="field-hint">A folha de compartilhamento do sistema não está disponível neste navegador. Escolha um app para enviar o trecho:</p>`,
-    actions: [
-      { label: 'E-mail do sistema', className: 'btn-primary', onClick: () => { closeModal(); window.location.href = mailtoUrl; } },
-      { label: 'Mensagens do sistema', className: 'btn-secondary', onClick: () => { closeModal(); window.location.href = smsUrl; } },
-      { label: 'WhatsApp', className: 'btn-secondary', onClick: () => { closeModal(); window.open(whatsappUrl, '_blank', 'noopener,noreferrer'); } },
-      {
-        label: 'Copiar texto',
-        className: 'btn-secondary',
-        onClick: async () => {
-          closeModal();
-          if (await copyTextToClipboard(text)) showToast('Trecho copiado para a área de transferência.', 'success');
-          else showToast('Não foi possível copiar o trecho.', 'error');
-        },
-      },
-      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
-    ],
-  });
-}
-
 async function shareSelection() {
   const sel = getSelectionContext();
   if (!sel?.text) { showToast('Selecione um trecho para compartilhar.', 'error'); return; }
@@ -1148,30 +1093,36 @@ async function shareSelection() {
   const author = currentBookMeta.author ? ` (${currentBookMeta.author})` : '';
   const text = `"${sel.text}"\n\n— ${title}${author}`;
   const shareData = { title, text };
-
-  // Preferred path: the operating system's own share sheet (Web Share API),
-  // available on mobile browsers and Safari. This lets the user send the
-  // excerpt to other apps installed on the system.
-  let canSystemShare = false;
-  try {
-    canSystemShare = typeof navigator.share === 'function' &&
-      (typeof navigator.canShare !== 'function' || navigator.canShare(shareData));
-  } catch { canSystemShare = false; }
-  if (canSystemShare) {
-    try {
-      await navigator.share(shareData);
-      showToast('Trecho compartilhado.', 'success');
-      return;
-    } catch (err) {
-      // User dismissed the system share sheet: do not copy or reopen anything.
-      if (err?.name === 'AbortError') return;
-      console.warn('Web Share falhou, abrindo opções de compartilhamento:', err);
-    }
+  // Desktop share UIs list targets that accept a URL as well as text, so
+  // include the page URL on http(s). Never include a file:// URL.
+  if (location.protocol === 'http:' || location.protocol === 'https:') {
+    shareData.url = location.href;
   }
 
-  // No Web Share API (e.g. Firefox/Chrome on desktop): system app handlers
-  // (mailto:/sms:), WhatsApp, or copy — instead of silently only copying.
-  openShareOptionsModal({ title, text });
+  // Invoke the operating system's native share sheet (Web Share API), which
+  // offers every installed app that accepts shared text/URLs. This must be
+  // called synchronously from the click handler (transient activation).
+  if (typeof navigator.share !== 'function') {
+    showToast('Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.', 'error', 5000);
+    return;
+  }
+  let canShare = true;
+  try {
+    canShare = typeof navigator.canShare !== 'function' || navigator.canShare(shareData);
+  } catch { canShare = false; }
+  if (!canShare) {
+    showToast('Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.', 'error', 5000);
+    return;
+  }
+  try {
+    await navigator.share(shareData);
+    showToast('Trecho compartilhado.', 'success');
+  } catch (err) {
+    // User dismissed the native share sheet: nothing else should happen.
+    if (err?.name === 'AbortError') return;
+    console.warn('Falha ao abrir a folha de compartilhamento do sistema:', err);
+    showToast('Não foi possível abrir a folha de compartilhamento do sistema.', 'error', 5000);
+  }
 }
 
 function openTranslateForText(text) {
