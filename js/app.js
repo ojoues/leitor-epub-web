@@ -1103,7 +1103,17 @@ async function shareSelection() {
   // offers every installed app that accepts shared text/URLs. This must be
   // called synchronously from the click handler (transient activation).
   if (typeof navigator.share !== 'function') {
-    showToast('Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.', 'error', 5000);
+    // Firefox on desktop ships the Web Share API behind the
+    // dom.webshare.enabled preference (Android has it by default), so tell
+    // Firefox desktop users exactly how to switch the native sheet on.
+    const isFirefoxDesktop = /\bFirefox\//.test(navigator.userAgent || '') && !/Android/.test(navigator.userAgent || '');
+    showToast(
+      isFirefoxDesktop
+        ? 'No Firefox desktop, ative dom.webshare.enabled=true em about:config (reinicie o Firefox) para usar a folha de compartilhamento do sistema.'
+        : 'Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.',
+      'error',
+      8000
+    );
     return;
   }
   let canShare = true;
