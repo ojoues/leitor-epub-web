@@ -1159,11 +1159,16 @@ async function shareSelection() {
   const sel = getSelectionContext();
   if (!sel?.text) { showToast('Selecione um trecho para compartilhar.', 'error'); return; }
   const title = currentBookMeta.title || 'Trecho do livro';
-  // Shared text format: "<selected excerpt> - <book name>". Only title
-  // (book name) + this text are sent. Do not add a url field: many share
-  // targets prioritize the URL and drop the text, which would send only
-  // the link to this site instead of the excerpt from the book.
-  const text = `${sel.text} - ${title}`;
+  const author = (currentBookMeta.author || '').trim();
+  // Shared text format:
+  //   “<selected excerpt>”
+  //
+  //   — <author>, <book name>
+  // Only title (book name) + this text are sent. Do not add a url field:
+  // many share targets prioritize the URL and drop the text, which would
+  // send only the link to this site instead of the excerpt from the book.
+  const attribution = author ? `— ${author}, ${title}` : `— ${title}`;
+  const text = `\u201C${sel.text}\u201D\n\n${attribution}`;
   const shareData = { title, text };
 
   // Firefox desktop does not expose the Web Share API by default, so there
