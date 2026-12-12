@@ -1,3 +1,5 @@
+(function (global) {
+'use strict';
 // Adapted from foliate-js (https://github.com/johnfactotum/foliate-js), MIT License.
 // Copyright (c) 2022 John Factotum. See vendor/foliate-js-LICENSE.txt.
 // Parses MOBI (PalmDOC) and KF8 (.azw3 / combo .mobi) files in the browser.
@@ -481,7 +483,7 @@ const getFont = async (buf, unzlib) => {
     return array
 }
 
-export const isMOBI = async file => {
+const isMOBI = async file => {
     const magic = getString(await file.slice(60, 68).arrayBuffer())
     return magic === 'BOOKMOBI'// || magic === 'TEXtREAd'
 }
@@ -511,7 +513,7 @@ class PDB {
     }
 }
 
-export class MOBI extends PDB {
+class MOBI extends PDB {
     #start = 0
     #resourceStart
     #decoder
@@ -1239,3 +1241,6 @@ class KF8 {
         for (const url of this.#cache.values()) URL.revokeObjectURL(url)
     }
 }
+
+global.EbookMobi = { MOBI, isMOBI };
+})(window);

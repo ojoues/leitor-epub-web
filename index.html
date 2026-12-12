@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="description" content="Leitor de EPUB completo para web com personalização avançada de leitura." />
-  <title>Leitor EPUB</title>
+  <meta name="description" content="Leitor de Ebooks completo para web com personalização avançada de leitura." />
+  <title>Leitor de Ebooks</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="icon" href="favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png" />
@@ -29,7 +29,7 @@
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M4 5.5A2.5 2.5 0 0 1 6.5 8H20"/><path d="M4 5.5v16"/></svg>
           </span>
-          <span class="brand-name">Leitor EPUB</span>
+          <span class="brand-name">Leitor de Ebooks</span>
         </div>
       </div>
 
@@ -172,6 +172,16 @@
               </button>
             </div>
           </footer>
+        </div>
+
+        <div class="back-to-origin" id="back-to-origin" hidden>
+          <button class="back-to-origin-main" id="btn-back-to-origin" type="button" aria-label="Voltar para onde estava antes do link interno" title="Voltar para a página anterior ao link">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+            <span>Voltar para onde estava</span>
+          </button>
+          <button class="back-to-origin-dismiss" id="btn-dismiss-back-to-origin" type="button" aria-label="Dispensar botão voltar" title="Dispensar">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </main>
 
@@ -548,6 +558,13 @@
 
   <script src="vendor/jszip.min.js"></script>
   <script src="vendor/epub.min.js"></script>
-  <script type="module" src="js/app.js"></script>
+  <!-- Classic scripts (no ES modules) so the app also works when opened
+       directly from file://, not only via a local server. Load order matters:
+       storage -> fonts -> mobi -> formats -> app (namespaces on window). -->
+  <script src="js/storage.js"></script>
+  <script src="js/fonts.js"></script>
+  <script src="js/mobi.js"></script>
+  <script src="js/formats.js"></script>
+  <script src="js/app.js"></script>
 </body>
 </html>

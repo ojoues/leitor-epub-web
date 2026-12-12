@@ -1,8 +1,11 @@
+(function (global) {
+'use strict';
+const { MOBI, isMOBI } = global.EbookMobi;
+
 // Conversion of other ebook formats (MOBI/AZW/AZW3, TXT, HTML, FB2, CBZ)
 // into a synthetic EPUB in the browser, so the existing epub.js pipeline
 // (themes, TOC, annotations, search, progress) works for every format.
 // KFX and DRM-encrypted files are not supported (see notes in convertKfx).
-import { MOBI, isMOBI } from './mobi.js';
 
 function userError(message) {
   const err = new Error(message);
@@ -552,7 +555,7 @@ function decodeSampleText(arrayBuffer, maxBytes = 8192) {
   }
 }
 
-export async function convertToEpubIfNeeded(arrayBuffer, file) {
+async function convertToEpubIfNeeded(arrayBuffer, file) {
   const name = file?.name || '';
   const ext = extOf(name);
 
@@ -622,4 +625,5 @@ async function finishConversion(converted, file) {
   return { arrayBuffer: epubBuffer, fileName: `${baseNameNoExt(file?.name)}.epub` };
 }
 
-export { isMOBI };
+global.EbookFormats = { convertToEpubIfNeeded, isMOBI };
+})(window);

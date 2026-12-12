@@ -1,4 +1,4 @@
-# Leitor EPUB Web
+# Leitor de Ebooks Web
 
 Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTML, FB2 e CBZ) diretamente no navegador, com foco em personalização visual da leitura, persistência de preferências e funcionamento local (sem backend).
 
@@ -12,6 +12,8 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 - Navegação por página anterior/próxima e por capítulo anterior/próximo.
 - Barra de progresso com percentual e indicador de localização (oculta por padrão; no desktop aparece apenas ao passar o mouse na área inferior, no mobile aparece ao tocar na área de leitura e fica acima da barra do navegador fora da tela cheia).
 - Salvamento automático da posição de leitura por livro (retoma ao reabrir o mesmo livro).
+- Ao seguir uma nota de rodapé/fim (ou outro link interno) para outra página, um botão "Voltar para onde estava" aparece na parte inferior da leitura e retorna à página exata anterior ao clique; clicar no link de retorno da própria nota dispensa o botão.
+- Consulta à Wikipédia sempre na versão em português pt-BR (`pt.wikipedia.org`); o inglês só é usado se não houver resumo em pt-BR.
 - Exibição de título, autor e capa (quando disponíveis nos metadados).
 
 ### Personalização de aparência (em tempo real)
@@ -47,8 +49,8 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 - Modo tela cheia.
 - Atalhos de teclado.
 - Mensagens de erro/sucesso (toasts).
-- Lista de livros recentes na tela inicial (reabertura rápida).
-- Opções ao selecionar texto em botão hambúrguer (Dicionário, Traduzir, Destacar, Nota, Wikipédia, Compartilhar), uma abaixo da outra, exibidas ao lado das opções de cores de marcação.
+- Lista de livros recentes na tela inicial (reabertura rápida); no desktop o campo Recentes é mais largo para mostrar o nome completo dos livros nos cards.
+- Opções ao selecionar texto em botão hambúrguer (Dicionário, Traduzir, Destacar, Nota, Wikipédia, Compartilhar), uma abaixo da outra, exibidas ao lado das opções de cores de marcação, com largura ajustada ao maior nome da lista. O Compartilhar usa a folha de compartilhamento do sistema (Web Share API) quando disponível; nos navegadores sem ela (ex.: Firefox no desktop), abre opções com os apps de e-mail/mensagens do sistema, WhatsApp ou copiar o texto.
 - Destaque no estilo Kindle: ao selecionar o texto, aparecem 6 bolinhas de cores para escolher a marcação.
 - Textura sutil de papel de livro ao fundo de todos os temas (incluindo dentro do livro).
 - Favicon profissional (SVG/ICO/PNG + manifest) e ícone de livro aberto nos botões de abrir EPUB.
@@ -71,7 +73,7 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 
 ## Como executar localmente
 
-Como o projeto usa módulos JavaScript (`type="module"`), abra-o por um servidor local (não por `file://`).
+Os scripts são clássicos (sem módulos ES), então o `index.html` também pode ser aberto direto do disco (`file://`); ainda assim, para persistência completa do armazenamento local em todos os navegadores, prefira um servidor local ou o GitHub Pages.
 
 ### Opção 1: Python (recomendado)
 No diretório do projeto:
@@ -119,7 +121,7 @@ Use a extensão "Live Server" e abra o `index.html`.
 
 ## Tecnologias usadas
 
-- HTML5, CSS3, JavaScript (ES Modules)
+- HTML5, CSS3, JavaScript (scripts clássicos em namespaces `window.Ebook*`, sem ES modules — funciona também via `file://`)
 - [epub.js](https://github.com/futurepress/epub.js/) para leitura/renderização de EPUB no navegador
 - [JSZip](https://stuk.github.io/jszip/) (dependência do epub.js e dos conversores de formato)
 - Parser MOBI/KF8 do [foliate-js](https://github.com/johnfactotum/foliate-js) (MIT, ver `vendor/foliate-js-LICENSE.txt`) para ler `.mobi`/`.azw`/`.azw3`

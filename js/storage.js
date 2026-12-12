@@ -1,3 +1,5 @@
+(function (global) {
+'use strict';
 /**
  * Storage helpers: localStorage for settings/positions and IndexedDB for fonts.
  */
@@ -73,7 +75,7 @@ async function dbRequest(mode, storeName, action) {
   });
 }
 
-export function loadJson(key, fallback) {
+function loadJson(key, fallback) {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return fallback;
@@ -83,7 +85,7 @@ export function loadJson(key, fallback) {
   }
 }
 
-export function saveJson(key, value) {
+function saveJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
     return true;
@@ -92,7 +94,7 @@ export function saveJson(key, value) {
   }
 }
 
-export function removeKey(key) {
+function removeKey(key) {
   try {
     localStorage.removeItem(key);
   } catch {
@@ -102,7 +104,7 @@ export function removeKey(key) {
 
 /* ---------- Fonts (IndexedDB) ---------- */
 
-export async function getAllFonts() {
+async function getAllFonts() {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(FONT_STORE, 'readonly');
@@ -124,15 +126,15 @@ export async function getAllFonts() {
   });
 }
 
-export async function saveFontRecord(record) {
+async function saveFontRecord(record) {
   return dbRequest('readwrite', FONT_STORE, (store) => store.put(record));
 }
 
-export async function deleteFontRecord(id) {
+async function deleteFontRecord(id) {
   return dbRequest('readwrite', FONT_STORE, (store) => store.delete(id));
 }
 
-export async function getFontRecord(id) {
+async function getFontRecord(id) {
   return dbRequest('readonly', FONT_STORE, (store) => store.get(id));
 }
 
@@ -140,11 +142,11 @@ export async function getFontRecord(id) {
 
 const POSITIONS_KEY = 'epub-reader:positions';
 
-export function loadPositions() {
+function loadPositions() {
   return loadJson(POSITIONS_KEY, {});
 }
 
-export function savePosition(bookId, location) {
+function savePosition(bookId, location) {
   if (!bookId || !location) return;
   const positions = loadPositions();
   positions[bookId] = {
@@ -154,7 +156,7 @@ export function savePosition(bookId, location) {
   saveJson(POSITIONS_KEY, positions);
 }
 
-export function getPosition(bookId) {
+function getPosition(bookId) {
   if (!bookId) return null;
   const positions = loadPositions();
   return positions[bookId] || null;
@@ -162,7 +164,7 @@ export function getPosition(bookId) {
 
 /* ---------- Recent books (IndexedDB) ---------- */
 
-export async function getRecentBooks() {
+async function getRecentBooks() {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(RECENT_STORE, 'readonly');
@@ -181,7 +183,7 @@ export async function getRecentBooks() {
   });
 }
 
-export async function getRecentBook(id) {
+async function getRecentBook(id) {
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const tx = db.transaction(RECENT_STORE, 'readonly');
@@ -194,7 +196,7 @@ export async function getRecentBook(id) {
   });
 }
 
-export async function saveRecentBook(record) {
+async function saveRecentBook(record) {
   if (!record || !record.id) return;
   const db = await openDb();
   await new Promise((resolve, reject) => {
@@ -208,7 +210,7 @@ export async function saveRecentBook(record) {
   await trimRecentBooks(MAX_RECENT_BOOKS);
 }
 
-export async function deleteRecentBook(id) {
+async function deleteRecentBook(id) {
   if (!id) return;
   return dbRequest('readwrite', RECENT_STORE, (store) => store.delete(id));
 }
@@ -224,7 +226,7 @@ async function trimRecentBooks(maxItems) {
 
 
 /* ---------- Annotations (highlights/notes) ---------- */
-export async function getAnnotations(bookId) {
+async function getAnnotations(bookId) {
   if (!bookId) return [];
   const db = await openDb();
   return new Promise((resolve, reject) => {
@@ -243,16 +245,16 @@ export async function getAnnotations(bookId) {
   });
 }
 
-export async function saveAnnotation(record) {
+async function saveAnnotation(record) {
   return dbRequest('readwrite', ANNOTATION_STORE, (store) => store.put(record));
 }
 
-export async function deleteAnnotation(id) {
+async function deleteAnnotation(id) {
   return dbRequest('readwrite', ANNOTATION_STORE, (store) => store.delete(id));
 }
 
 /* ---------- Vocabulary ---------- */
-export async function getVocabulary(bookId) {
+async function getVocabulary(bookId) {
   if (!bookId) return [];
   const db = await openDb();
   return new Promise((resolve, reject) => {
@@ -271,16 +273,16 @@ export async function getVocabulary(bookId) {
   });
 }
 
-export async function saveVocabEntry(record) {
+async function saveVocabEntry(record) {
   return dbRequest('readwrite', VOCAB_STORE, (store) => store.put(record));
 }
 
-export async function deleteVocabEntry(id) {
+async function deleteVocabEntry(id) {
   return dbRequest('readwrite', VOCAB_STORE, (store) => store.delete(id));
 }
 
 /* ---------- X-Ray ---------- */
-export async function getXRayEntries(bookId) {
+async function getXRayEntries(bookId) {
   if (!bookId) return [];
   const db = await openDb();
   return new Promise((resolve, reject) => {
@@ -299,10 +301,13 @@ export async function getXRayEntries(bookId) {
   });
 }
 
-export async function saveXRayEntry(record) {
+async function saveXRayEntry(record) {
   return dbRequest('readwrite', XRAY_STORE, (store) => store.put(record));
 }
 
-export async function deleteXRayEntry(id) {
+async function deleteXRayEntry(id) {
   return dbRequest('readwrite', XRAY_STORE, (store) => store.delete(id));
 }
+
+global.EbookStorage = { loadJson, saveJson, removeKey, getAllFonts, saveFontRecord, deleteFontRecord, getFontRecord, loadPositions, savePosition, getPosition, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook, getAnnotations, saveAnnotation, deleteAnnotation, getVocabulary, saveVocabEntry, deleteVocabEntry, getXRayEntries, saveXRayEntry, deleteXRayEntry };
+})(window);

@@ -1,18 +1,9 @@
-import { loadJson, saveJson, getPosition, savePosition, loadPositions, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook,
-  getAnnotations, saveAnnotation, deleteAnnotation,
-  getVocabulary, saveVocabEntry, deleteVocabEntry,
-  getXRayEntries, saveXRayEntry, deleteXRayEntry } from './storage.js';
-import {
-  loadSavedFonts,
-  importFontFile,
-  removeFont,
-  getFonts,
-  getFontFamilyValue,
-  getFontByFamilyValue,
-  injectFontsIntoContents,
-  getAllFontFaceCss,
-} from './fonts.js';
-import { convertToEpubIfNeeded } from './formats.js';
+(function (global) {
+'use strict';
+const { loadJson, saveJson, getPosition, savePosition, loadPositions, getRecentBooks, getRecentBook, saveRecentBook, deleteRecentBook, getAnnotations, saveAnnotation, deleteAnnotation, getVocabulary, saveVocabEntry, deleteVocabEntry, getXRayEntries, saveXRayEntry, deleteXRayEntry } = global.EbookStorage;
+const { loadSavedFonts, importFontFile, removeFont, getFonts, getFontFamilyValue, getFontByFamilyValue, getFontById, injectFontsIntoContents, getAllFontFaceCss } = global.EbookFonts;
+const { convertToEpubIfNeeded } = global.EbookFormats;
+
 
 const SUPPORTED_BOOK_EXTENSIONS = ['.epub', '.mobi', '.azw', '.azw3', '.prc', '.txt', '.html', '.htm', '.fb2', '.cbz', '.kfx'];
 
@@ -74,6 +65,7 @@ let vocabCache = [];
 let xrayCache = [];
 let activeToolTab = 'lookup';
 let lastLookupTerm = '';
+let linkBackStack = []; // [{ cfi, originFile, originIds, targetFile, targetFragment }] pages to return to after internal-link jumps (footnotes/endnotes)
 
 /* ===========================================
    DOM
@@ -114,6 +106,9 @@ const dom = {
   progressLocation: $('progress-location'),
   readerFooter: $('reader-footer'),
   readerFooterWrap: $('reader-footer-wrap'),
+  backToOrigin: $('back-to-origin'),
+  btnBackToOrigin: $('btn-back-to-origin'),
+  btnDismissBackToOrigin: $('btn-dismiss-back-to-origin'),
   readerLoading: $('reader-loading'),
   dropOverlay: $('drop-overlay'),
   toastContainer: $('toast-container'),
@@ -379,6 +374,7 @@ async function renderRecents() {
     const name = document.createElement('p');
     name.className = 'recent-name';
     name.textContent = item.title || item.fileName || 'Sem título';
+    name.title = name.textContent;
 
     const meta = document.createElement('p');
     meta.className = 'recent-meta';
@@ -531,7 +527,7 @@ function positionSelectionMenuBesideHighlightBar() {
     return;
   }
   const br = bar.getBoundingClientRect();
-  const mw = menu.offsetWidth || 220;
+  const mw = menu.offsetWidth || 140;
   const mh = menu.offsetHeight || 260;
   const gap = 8;
   let left;
@@ -721,7 +717,7 @@ function openAnnotationModal(a) {
     bodyHtml: body,
     actions: [
       { label: 'Excluir', className: 'btn-secondary', onClick: async () => { await removeAnnotation(a.id); closeModal(); } },
-      { label: 'Ir para trecho', className: 'btn-secondary', onClick: async () => { closeModal(); try { await rendition.display(a.cfiRange); } catch {} } },
+      { label: 'Ir para trecho', className: 'btn-secondary', onClick: async () => { closeModal(); clearLinkBackHistory(); try { await rendition.display(a.cfiRange); } catch {} } },
       ...(isNote ? [{ label: 'Salvar', className: 'btn-primary', onClick: async () => {
         const val = document.getElementById('modal-note-text')?.value || '';
         a.note = val; a.updatedAt = Date.now(); await saveAnnotation(a); await refreshBookData(); closeModal(); showToast('Nota salva.', 'success');
@@ -807,7 +803,7 @@ function renderAnnotations() {
         ${a.type === 'note' ? '<button class="mini-btn" data-act="edit">Editar</button>' : ''}
         <button class="mini-btn danger" data-act="del">Excluir</button>
       </div>`;
-    el.querySelector('[data-act="goto"]').addEventListener('click', async () => { try { await rendition.display(a.cfiRange); } catch { showToast('Não foi possível localizar o trecho.', 'error'); } });
+    el.querySelector('[data-act="goto"]').addEventListener('click', async () => { clearLinkBackHistory(); try { await rendition.display(a.cfiRange); } catch { showToast('Não foi possível localizar o trecho.', 'error'); } });
     el.querySelector('[data-act="del"]').addEventListener('click', async () => { if (await confirmModal('Remover esta anotação?')) await removeAnnotation(a.id); });
     if (a.type === 'note') el.querySelector('[data-act="edit"]').addEventListener('click', () => openAnnotationModal(a));
     dom.notesList.appendChild(el);
@@ -851,7 +847,10 @@ function formatDictionary(entry) {
 async function fetchWikipediaSummary(term) {
   const t = normalizeTerm(term);
   if (!t) return null;
-  const langs = [guessLang(t) === 'pt-br' ? 'pt' : guessLang(t), 'pt', 'en'];
+  // Portuguese (pt-BR content lives on pt.wikipedia.org) is always tried
+  // first, regardless of the term's language; English is only a fallback
+  // when there is no summary in Portuguese.
+  const langs = ['pt', 'en'];
   const seen = new Set();
   for (const lang of langs) {
     if (!lang || seen.has(lang)) continue; seen.add(lang);
@@ -895,7 +894,7 @@ async function lookupTerm(term, options={}) {
     html += `<div class="result-block"><div class="result-title">Dicionário</div><div class="result-body">Nenhuma definição encontrada para "${escapeHtml(t)}". Você ainda pode usar a Wikipédia, tradução ou busca no livro.</div></div>`;
   }
   if (wiki) {
-    html += `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-meta">${escapeHtml(wiki.title)} (${escapeHtml(wiki.lang)})</div><div class="result-body">${escapeHtml(wiki.extract || '')}${wiki.url ? `\n\n<a href="${escapeHtml(wiki.url)}" target="_blank" rel="noopener noreferrer">Abrir na Wikipédia</a>` : ''}</div></div>`;
+    html += `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-meta">${escapeHtml(wiki.title)} (${escapeHtml(wiki.lang === 'pt' ? 'pt-BR' : wiki.lang)})</div><div class="result-body">${escapeHtml(wiki.extract || '')}${wiki.url ? `\n\n<a href="${escapeHtml(wiki.url)}" target="_blank" rel="noopener noreferrer">Abrir na Wikipédia</a>` : ''}</div></div>`;
   } else {
     html += `<div class="result-block"><div class="result-title">Wikipédia</div><div class="result-body">Nenhum resumo encontrado.</div></div>`;
   }
@@ -1079,6 +1078,7 @@ async function searchInBook(term) {
     const highlighted = ex.replace(new RegExp(qEsc, 'ig'), (m)=>`<mark>${m}</mark>`);
     card.innerHTML = `<div class="search-excerpt">${highlighted || '(trecho encontrado)'}</div>`;
     card.addEventListener('click', async () => {
+      clearLinkBackHistory();
       try { await rendition.display(r.cfi); } catch (err) { console.warn(err); showToast('Não foi possível abrir este resultado.', 'error'); }
     });
     dom.searchResults.appendChild(card);
@@ -1086,15 +1086,92 @@ async function searchInBook(term) {
 }
 
 /* Share / report / translate */
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to the legacy fallback below */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch {
+    return false;
+  }
+}
+
+function openShareOptionsModal({ title, text }) {
+  // Fallback for browsers without the Web Share API (e.g. Firefox and
+  // Chrome on desktop, where navigator.share does not exist): offer the
+  // operating system's own app handlers (e-mail/Messages via mailto:/sms:,
+  // which open the default system apps), WhatsApp, or copying the text.
+  const mailtoUrl = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+  const smsUrl = `sms:?&body=${encodeURIComponent(text)}`;
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  openModal({
+    title: 'Compartilhar trecho',
+    bodyHtml: `
+      <div class="modal-quote">${escapeHtml(text)}</div>
+      <p class="field-hint">A folha de compartilhamento do sistema não está disponível neste navegador. Escolha um app para enviar o trecho:</p>`,
+    actions: [
+      { label: 'E-mail do sistema', className: 'btn-primary', onClick: () => { closeModal(); window.location.href = mailtoUrl; } },
+      { label: 'Mensagens do sistema', className: 'btn-secondary', onClick: () => { closeModal(); window.location.href = smsUrl; } },
+      { label: 'WhatsApp', className: 'btn-secondary', onClick: () => { closeModal(); window.open(whatsappUrl, '_blank', 'noopener,noreferrer'); } },
+      {
+        label: 'Copiar texto',
+        className: 'btn-secondary',
+        onClick: async () => {
+          closeModal();
+          if (await copyTextToClipboard(text)) showToast('Trecho copiado para a área de transferência.', 'success');
+          else showToast('Não foi possível copiar o trecho.', 'error');
+        },
+      },
+      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
+    ],
+  });
+}
+
 async function shareSelection() {
   const sel = getSelectionContext();
   if (!sel?.text) { showToast('Selecione um trecho para compartilhar.', 'error'); return; }
-  const text = `"${sel.text}"\n\n— ${currentBookMeta.title || 'Livro'}`;
-  if (navigator.share) {
-    try { await navigator.share({ title: currentBookMeta.title || 'Trecho do livro', text }); showToast('Trecho compartilhado.', 'success'); return; } catch { /* fallback */ }
+  const title = currentBookMeta.title || 'Trecho do livro';
+  const author = currentBookMeta.author ? ` (${currentBookMeta.author})` : '';
+  const text = `"${sel.text}"\n\n— ${title}${author}`;
+  const shareData = { title, text };
+
+  // Preferred path: the operating system's own share sheet (Web Share API),
+  // available on mobile browsers and Safari. This lets the user send the
+  // excerpt to other apps installed on the system.
+  let canSystemShare = false;
+  try {
+    canSystemShare = typeof navigator.share === 'function' &&
+      (typeof navigator.canShare !== 'function' || navigator.canShare(shareData));
+  } catch { canSystemShare = false; }
+  if (canSystemShare) {
+    try {
+      await navigator.share(shareData);
+      showToast('Trecho compartilhado.', 'success');
+      return;
+    } catch (err) {
+      // User dismissed the system share sheet: do not copy or reopen anything.
+      if (err?.name === 'AbortError') return;
+      console.warn('Web Share falhou, abrindo opções de compartilhamento:', err);
+    }
   }
-  try { await navigator.clipboard.writeText(text); showToast('Trecho copiado para a área de transferência.', 'success'); }
-  catch { showToast('Não foi possível compartilhar/copiar.', 'error'); }
+
+  // No Web Share API (e.g. Firefox/Chrome on desktop): system app handlers
+  // (mailto:/sms:), WhatsApp, or copy — instead of silently only copying.
+  openShareOptionsModal({ title, text });
 }
 
 function openTranslateForText(text) {
@@ -1879,6 +1956,7 @@ function renderToc() {
     btn.title = item.label ? String(item.label).trim() : '';
     btn.addEventListener('click', async () => {
       if (!rendition || !item.href) return;
+      clearLinkBackHistory();
       try {
         await rendition.display(item.href);
         // Close TOC on small screens
@@ -1954,6 +2032,7 @@ async function openEpubFile(file) {
 async function destroyCurrentBook() {
   // Save current position before tearing down
   saveCurrentPositionNow();
+  clearLinkBackHistory();
 
   hideSelectionMenu();
   closeModal();
@@ -2126,6 +2205,13 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
           if (t) onSwipeEnd(t.clientX, t.clientY);
         }, { passive: true });
       }
+      // Internal-link jumps (footnotes/endnotes jump to another page):
+      // remember the page being read before epub.js navigates, so the
+      // "Voltar para onde estava" button can return to it. Capture phase
+      // runs before epub.js's own link handler.
+      contents.document.addEventListener('click', (e) => {
+        handleInternalBookLinkClick(contents, e);
+      }, true);
       contents.document.addEventListener('click', (e) => {
         // Don't toggle when clicking links inside the book
         if (e.target && e.target.closest && e.target.closest('a')) return;
@@ -2276,6 +2362,178 @@ async function generateLocations() {
 /* ===========================================
    NAVIGATION & PROGRESS
    =========================================== */
+
+/* Internal-link back history (footnotes/endnotes & cross-references).
+   When a link inside the book jumps to another page, epub.js navigates on
+   its own; we capture the click (capture phase, before epub.js handles it),
+   remember the exact page CFI being read, and show a "Voltar para onde
+   estava" button that displays that CFI again. A footnote's own backlink
+   (pointing at the reference anchor's id) pops the entry instead of
+   pushing a new one, so the button disappears once the reader is back. */
+function normalizeBookPath(p) {
+  let s = String(p || '').split('#')[0].replace(/^\/+/, '').replace(/^\.\//, '');
+  try { s = decodeURIComponent(s); } catch { /* keep raw */ }
+  return s.toLowerCase();
+}
+
+function parseInternalBookLink(rawHref, sectionHref) {
+  const raw = String(rawHref || '').trim();
+  if (!raw || raw === '#') return null;
+  if (/^(?:[a-z][a-z0-9+.-]*:)?\/\//i.test(raw)) return null; // protocol-relative external
+  if (/^[a-z][a-z0-9+.-]*:/i.test(raw)) return null; // any scheme: http:, mailto:, javascript:, ...
+  try {
+    const basePath = String(sectionHref || 'book.xhtml').split('#')[0].replace(/^\/+/, '') || 'book.xhtml';
+    const base = 'https://ebook.invalid/' + basePath.split('/').map(encodeURIComponent).join('/');
+    const url = new URL(raw, base);
+    let file = url.pathname.replace(/^\//, '');
+    try { file = decodeURIComponent(file); } catch { /* keep encoded */ }
+    let fragment = '';
+    if (url.hash) {
+      fragment = url.hash.slice(1);
+      try { fragment = decodeURIComponent(fragment); } catch { /* keep raw */ }
+    }
+    return { file, fragment };
+  } catch {
+    return null;
+  }
+}
+
+function collectOriginIds(anchor) {
+  const ids = new Set();
+  const add = (el) => {
+    if (!el || typeof el.getAttribute !== 'function') return;
+    const id = el.getAttribute('id') || el.id;
+    if (id) ids.add(String(id));
+    const nameAttr = el.getAttribute('name');
+    if (nameAttr) ids.add(String(nameAttr));
+  };
+  add(anchor);
+  try { anchor.querySelectorAll?.('[id],[name]')?.forEach(add); } catch { /* ignore */ }
+  let parent = anchor.parentElement;
+  for (let i = 0; parent && i < 2; i += 1) {
+    add(parent);
+    parent = parent.parentElement;
+  }
+  return [...ids];
+}
+
+function updateBackToOriginButton() {
+  if (!dom.backToOrigin) return;
+  dom.backToOrigin.hidden = !(linkBackStack.length && rendition);
+}
+
+function clearLinkBackHistory() {
+  linkBackStack = [];
+  updateBackToOriginButton();
+}
+
+async function displayInternalLinkTarget(target, rawHref) {
+  if (!rendition || !target) return;
+  const frag = target.fragment ? '#' + target.fragment : '';
+  const candidates = [];
+  const primary = target.file + frag;
+  if (primary) candidates.push(primary);
+  let encoded = '';
+  try { encoded = encodeURI(target.file) + frag; } catch { encoded = ''; }
+  if (encoded && encoded !== primary) candidates.push(encoded);
+  const raw = String(rawHref || '').trim();
+  if (raw && !candidates.includes(raw)) candidates.push(raw);
+  let lastErr = null;
+  for (const candidate of candidates) {
+    try {
+      await rendition.display(candidate);
+      return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  console.warn('Não foi possível abrir o link interno:', lastErr);
+  showToast('Não foi possível abrir a nota/link selecionado.', 'error');
+}
+
+async function navigateInternalBookLink(event, target, rawHref) {
+  // We navigate ourselves with the package-relative path resolved above
+  // instead of letting epub.js resolve the anchor's absolute href: under
+  // file:// in Firefox that resolution fails ("No Section Found") for
+  // links to another section file, so the note never opens there.
+  try { event.preventDefault(); event.stopPropagation(); } catch { /* ignore */ }
+  await displayInternalLinkTarget(target, rawHref);
+}
+
+async function handleInternalBookLinkClick(contents, event) {
+  try {
+    const targetEl = event?.target;
+    if (!targetEl || typeof targetEl.closest !== 'function' || !rendition) return;
+    const anchor = targetEl.closest('a');
+    if (!anchor) return;
+    const linkTarget = anchor.getAttribute?.('target') || '';
+    if (linkTarget && linkTarget.toLowerCase() !== '_self') return;
+    let rawHref = anchor.getAttribute?.('href') || '';
+    if (!rawHref) {
+      try { rawHref = anchor.getAttributeNS?.('http://www.w3.org/1999/xlink', 'href') || ''; } catch { rawHref = ''; }
+    }
+    let sectionHref = '';
+    try { sectionHref = contents?.section?.href || ''; } catch { sectionHref = ''; }
+    let location = null;
+    try { location = rendition.currentLocation(); } catch { location = null; }
+    if (!sectionHref) sectionHref = location?.start?.href || '';
+    const target = parseInternalBookLink(rawHref, sectionHref);
+    if (!target) return; // external link: epub.js/browser handles it, no back page needed
+
+    const top = linkBackStack[linkBackStack.length - 1];
+    // Footnote backlink: jumps back to the reference anchor on the origin
+    // page/section, so this entry is consumed rather than a new one pushed.
+    if (
+      top && target.fragment &&
+      normalizeBookPath(target.file) === normalizeBookPath(top.originFile || '') &&
+      (top.originIds || []).includes(target.fragment)
+    ) {
+      linkBackStack.pop();
+      updateBackToOriginButton();
+      await navigateInternalBookLink(event, target, rawHref);
+      return;
+    }
+
+    let originCfi = location?.start?.cfi || '';
+    if (!originCfi) {
+      try { originCfi = contents?.cfiFromElement?.(anchor) || ''; } catch { originCfi = ''; }
+    }
+    if (!originCfi) return;
+    if (top?.cfi === originCfi) {
+      updateBackToOriginButton();
+      await navigateInternalBookLink(event, target, rawHref);
+      return;
+    }
+
+    linkBackStack.push({
+      cfi: originCfi,
+      originFile: location?.start?.href || sectionHref,
+      originIds: collectOriginIds(anchor),
+      targetFile: target.file,
+      targetFragment: target.fragment,
+    });
+    if (linkBackStack.length > 20) linkBackStack.splice(0, linkBackStack.length - 20);
+    updateBackToOriginButton();
+    await navigateInternalBookLink(event, target, rawHref);
+  } catch (err) {
+    console.warn('Falha ao registrar página anterior ao link:', err);
+  }
+}
+
+async function goBackToOrigin() {
+  const entry = linkBackStack.pop();
+  updateBackToOriginButton();
+  if (!entry?.cfi || !rendition) return;
+  try {
+    await rendition.display(entry.cfi);
+  } catch (err) {
+    console.warn('Falha ao voltar para a página anterior ao link:', err);
+    linkBackStack.push(entry);
+    updateBackToOriginButton();
+    showToast('Não foi possível voltar para onde estava.', 'error');
+  }
+}
+
 function saveCurrentPositionNow() {
   if (!rendition || !currentBookId) return;
   try {
@@ -2383,6 +2641,7 @@ async function goPrevChapter() {
   if (!flat.length) { await goPrev(); return; }
   const idx = flat.findIndex((item) => normalizeHref(item.href) === currentHref);
   if (idx > 0) {
+    clearLinkBackHistory();
     await rendition.display(flat[idx - 1].href);
   } else {
     // Go to start of current or previous spine item
@@ -2398,6 +2657,7 @@ async function goNextChapter() {
   if (!flat.length) { await goNext(); return; }
   const idx = flat.findIndex((item) => normalizeHref(item.href) === currentHref);
   if (idx >= 0 && idx < flat.length - 1) {
+    clearLinkBackHistory();
     await rendition.display(flat[idx + 1].href);
   } else {
     await goNext();
@@ -2406,6 +2666,7 @@ async function goNextChapter() {
 
 async function seekToPercent(percent0to100) {
   if (!book || !rendition) return;
+  clearLinkBackHistory();
   const p = clamp(percent0to100, 0, 100) / 100;
 
   if (currentLocationsReady && book.locations && book.locations.total > 0) {
@@ -2667,6 +2928,8 @@ function wireEvents() {
   // Navigation
   dom.btnPrev.addEventListener('click', goPrev);
   dom.btnNext.addEventListener('click', goNext);
+  dom.btnBackToOrigin?.addEventListener('click', () => { goBackToOrigin(); });
+  dom.btnDismissBackToOrigin?.addEventListener('click', clearLinkBackHistory);
   dom.btnPrevChapter.addEventListener('click', goPrevChapter);
   dom.btnNextChapter.addEventListener('click', goNextChapter);
 
@@ -2981,3 +3244,4 @@ init().catch((err) => {
   console.error('Erro ao inicializar o aplicativo:', err);
   showToast('Ocorreu um erro ao inicializar o leitor.', 'error', 5000);
 });
+})(window);

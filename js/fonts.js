@@ -1,7 +1,10 @@
+(function (global) {
+'use strict';
+const { getAllFonts, saveFontRecord, deleteFontRecord } = global.EbookStorage;
+
 /**
  * Font management: import, validate, persist (IndexedDB) and register (FontFace API).
  */
-import { getAllFonts, saveFontRecord, deleteFontRecord } from './storage.js';
 
 const ACCEPTED_EXTENSIONS = ['ttf', 'otf', 'woff', 'woff2'];
 const FORMAT_MAP = {
@@ -74,19 +77,19 @@ function cssFontFamily(family) {
   return "'" + family.replace(/'/g, "\\'") + "'";
 }
 
-export function getFontFamilyValue(record) {
+function getFontFamilyValue(record) {
   return `${cssFontFamily(record.family)}, serif`;
 }
 
-export function getFonts() {
+function getFonts() {
   return fonts.slice();
 }
 
-export function getFontById(id) {
+function getFontById(id) {
   return fonts.find((f) => f.id === id) || null;
 }
 
-export function getFontByFamilyValue(value) {
+function getFontByFamilyValue(value) {
   return fonts.find((f) => getFontFamilyValue(f) === value) || null;
 }
 
@@ -110,7 +113,7 @@ async function registerFontFace(record) {
   return loaded;
 }
 
-export async function loadSavedFonts() {
+async function loadSavedFonts() {
   fonts = [];
   const records = await getAllFonts();
   const loaded = [];
@@ -147,7 +150,7 @@ function baseName(filename) {
   return sanitizeFamilyName(name) || 'Fonte importada';
 }
 
-export async function importFontFile(file) {
+async function importFontFile(file) {
   if (!file) throw new Error('Nenhum arquivo foi selecionado.');
 
   const format = inferFormat(file);
@@ -234,7 +237,7 @@ export async function importFontFile(file) {
   return record;
 }
 
-export async function removeFont(id) {
+async function removeFont(id) {
   const record = fonts.find((f) => f.id === id);
   if (!record) return false;
 
@@ -251,20 +254,20 @@ export async function removeFont(id) {
   return true;
 }
 
-export function getFontFaceCss(record) {
+function getFontFaceCss(record) {
   const sourceUrl = getBlobUrl(record);
   const format = FORMAT_MAP[record.format] || record.format;
   return `@font-face{font-family:${cssFontFamily(record.family)};src:url(${sourceUrl}) format('${format}');font-weight:100 900;font-style:normal;font-display:swap;}`;
 }
 
-export function getAllFontFaceCss() {
+function getAllFontFaceCss() {
   return fonts.filter((f) => !f._loadError).map(getFontFaceCss).join('\n');
 }
 
 /**
  * Injects @font-face rules for imported fonts into an epub.js rendition content document.
  */
-export function injectFontsIntoContents(contents) {
+function injectFontsIntoContents(contents) {
   const doc = contents?.document;
   if (!doc || !doc.head) return;
   const css = getAllFontFaceCss();
@@ -282,3 +285,6 @@ export function injectFontsIntoContents(contents) {
   style.textContent = css;
   doc.head.appendChild(style);
 }
+
+global.EbookFonts = { getFontFamilyValue, getFonts, getFontById, getFontByFamilyValue, loadSavedFonts, importFontFile, removeFont, getFontFaceCss, getAllFontFaceCss, injectFontsIntoContents };
+})(window);
