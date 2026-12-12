@@ -70,6 +70,8 @@ let linkBackStack = []; // [{ cfi, originFile, originIds, targetFile, targetFrag
 let modalOpenedAt = 0; // guards against the synthesized click of the very tap that opened the modal (mobile tap-through)
 let topbarHideTimer = null;
 let lastTopbarScheduleAt = 0;
+let wantScreenWakeLock = false; // true only while a book is open
+let screenWakeLock = null; // active WakeLock sentinel, if any
 let lastAnnotationOpen = { id: null, at: 0 }; // dedupes epub.js firing annotation handlers on both touchstart and click for one tap
 
 /* ===========================================
@@ -1953,8 +1955,45 @@ function handleTopbarMouseMove(event) {
   handleTopbarMouseMoveAt(event.clientY);
 }
 
+/* Screen Wake Lock: while a book is open, keep the device from locking the
+   screen automatically. Browsers without the API simply skip this. */
+async function acquireScreenWakeLock() {
+  if (!wantScreenWakeLock || screenWakeLock) return;
+  if (typeof navigator.wakeLock?.request !== 'function') return;
+  if (document.visibilityState && document.visibilityState !== 'visible') return;
+  try {
+    const sentinel = await navigator.wakeLock.request('screen');
+    if (!wantScreenWakeLock) {
+      try { await sentinel.release(); } catch { /* ignore */ }
+      return;
+    }
+    screenWakeLock = sentinel;
+    sentinel.addEventListener('release', () => {
+      if (screenWakeLock === sentinel) screenWakeLock = null;
+    }, { once: true });
+  } catch (err) {
+    screenWakeLock = null;
+    console.warn(`Wake Lock não disponível (${err?.name || 'erro'}); a tela poderá bloquear automaticamente.`);
+  }
+}
+async function releaseScreenWakeLock() {
+  const sentinel = screenWakeLock;
+  screenWakeLock = null;
+  if (!sentinel) return;
+  try { await sentinel.release(); } catch { /* ignore */ }
+}
+function setScreenWakeLockEnabled(enabled) {
+  wantScreenWakeLock = !!enabled;
+  if (wantScreenWakeLock) {
+    void acquireScreenWakeLock();
+  } else {
+    void releaseScreenWakeLock();
+  }
+}
+
 function showReaderUI(hasBook) {
   document.body.classList.toggle('book-open', !!hasBook);
+  setScreenWakeLockEnabled(!!hasBook);
   if (hasBook) {
     setTopbarHidden(false);
     scheduleTopbarHide();
@@ -3190,7 +3229,13 @@ function wireEvents() {
   window.addEventListener('beforeunload', saveCurrentPositionNow);
   window.addEventListener('pagehide', saveCurrentPositionNow);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') saveCurrentPositionNow();
+    if (document.visibilityState === 'hidden') {
+      saveCurrentPositionNow();
+    } else if (document.visibilityState === 'visible' && wantScreenWakeLock) {
+      // The browser auto-releases the wake lock while hidden; reacquire it
+      // when the reader returns, as long as a book is still open.
+      void acquireScreenWakeLock();
+    }
   });
 
   // Resize: re-apply spread and backdrop

@@ -12,6 +12,7 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 - Navegação por página anterior/próxima e por capítulo anterior/próximo.
 - Barra de progresso com percentual e indicador de localização (oculta por padrão; no desktop aparece apenas ao passar o mouse na área inferior, no mobile aparece ao tocar na área de leitura e fica acima da barra do navegador fora da tela cheia).
 - Salvamento automático da posição de leitura por livro (retoma ao reabrir o mesmo livro).
+- Enquanto um livro está aberto, a tela não bloqueia automaticamente (Screen Wake Lock), sendo liberado ao voltar à tela inicial; em navegadores sem essa API, esse comportamento simplesmente não se aplica.
 - Ao seguir uma nota de rodapé/fim (ou outro link interno) para outra página, um botão "Voltar para onde estava" aparece na parte inferior da leitura e retorna à página exata anterior ao clique; clicar no link de retorno da própria nota dispensa o botão.
 - Consulta à Wikipédia sempre na versão em português pt-BR (`pt.wikipedia.org`); o inglês só é usado se não houver resumo em pt-BR.
 - Exibição de título, autor e capa (quando disponíveis nos metadados).
