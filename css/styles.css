@@ -538,7 +538,9 @@ body.book-open.topbar-is-hidden .topbar {
   min-height: 0;
   position: relative;
   overflow: hidden;
-  padding: 20px 24px;
+  /* Top padding clears the fixed navbar overlay (62px) with a small gap,
+     and is constant so the text never moves when the navbar hides/shows. */
+  padding: 74px 24px 20px;
   display: flex;
   align-items: stretch;
   justify-content: center;
@@ -1609,7 +1611,7 @@ body.book-open.topbar-is-hidden .topbar {
     transform: translateX(-100%);
     opacity: 1;
   }
-  .reader-stage { padding: 16px 16px; }
+  .reader-stage { padding: 74px 16px 16px; }
   .nav-arrow { width: 38px; min-width: 38px; }
 }
 
@@ -1629,7 +1631,7 @@ body.book-open.topbar-is-hidden .topbar {
   .btn-primary-lg .btn-label { display: inline; }
   .book-meta { text-align: left; padding: 0 4px; }
   .book-meta-author { display: none; }
-  .reader-stage { padding: 10px 6px; }
+  .reader-stage { padding: 74px 6px 10px; }
   .reader-frame { position: relative; gap: 0; }
   .nav-arrow {
     position: absolute;
