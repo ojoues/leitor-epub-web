@@ -54,7 +54,7 @@ let settings = loadSettings();
 let book = null;
 let rendition = null;
 let currentBookId = null;
-let currentBookMeta = { title: '', author: '', coverUrl: null };
+let currentBookMeta = { title: '', author: '', coverUrl: null, language: '' };
 let currentLocationsReady = false;
 let isApplyingLocation = false;
 let tocItems = [];
@@ -844,19 +844,200 @@ function renderAnnotations() {
 }
 
 /* Dictionary / Wikipedia / Translate / Smart Lookup */
+function cleanWikitextInline(s, useTemplateFallback = true) {
+  let out = String(s || '');
+  let templateFallback = '';
+  if (useTemplateFallback) {
+    // Some wikis put the whole definition inside a template parameter
+    // (e.g. Spanish {{impropia|...}}); keep the longest as a fallback.
+    for (const m of out.matchAll(/\{\{[^{}]*\|([^{}]{25,})\}\}/g)) {
+      if (m[1].length > templateFallback.length) templateFallback = m[1];
+    }
+  }
+  out = out.replace(/<ref[^>]*>[\s\S]*?<\/ref>/gi, ' ');
+  out = out.replace(/<ref[^>]*\/?>/gi, ' ');
+  let prev;
+  do { prev = out; out = out.replace(/\{\{[^{}]*\}\}/g, ' '); } while (out !== prev);
+  out = out.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1');
+  out = out.replace(/\[https?:\/\/[^\s\]]+(?:\s+([^\]]*))?\]/g, '$1');
+  out = out.replace(/<[^>]+>/g, ' ');
+  try {
+    const ta = document.createElement('textarea');
+    ta.innerHTML = out;
+    out = ta.value;
+  } catch { /* keep as-is */ }
+  out = out.replace(/'''/g, '').replace(/''/g, '');
+  out = out.replace(/\s+/g, ' ').replace(/^[\s:;,.]+/, '').trim();
+  if (out.length < 3 && templateFallback) {
+    const fb = cleanWikitextInline(templateFallback, false);
+    if (fb.length > out.length) out = fb;
+  }
+  return out.replace(/^[\s:;,.]+/, '').trim();
+}
+
+function cleanWikitextHeading(raw) {
+  let h = String(raw || '').trim();
+  // {{S|nom|fr}} -> "nom" (single-letter template name: first param is the
+  // label); {{sustantivo femenino|es}} -> "sustantivo femenino" (the
+  // template name itself is the label, the param is a language code).
+  h = h.replace(/\{\{\s*([^{}|]+?)\s*(?:\|([^{}|]+))?(?:\|[^{}]*)?\}\}/g, (m, name, param) => {
+    const n = String(name || '').trim();
+    return n.length <= 1 ? ` ${String(param || '').trim()} ` : ` ${n} `;
+  });
+  h = h.replace(/\{\{[^{}]*\}\}/g, ' ');
+  h = h.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1');
+  h = h.replace(/'''/g, '').replace(/''/g, '').replace(/<[^>]+>/g, ' ');
+  return h.replace(/\s+/g, ' ').trim();
+}
+
+const WIKTIONARY_LANG_NAMES = {
+  português: 'pt', portugues: 'pt', portuguese: 'pt',
+  english: 'en', español: 'es', espanol: 'es', spanish: 'es',
+  français: 'fr', francais: 'fr', french: 'fr',
+  deutsch: 'de', german: 'de', italiano: 'it', italian: 'it',
+};
+const WIKTIONARY_SKIP_RE = /(etimolog|etymolog|tradu|translat|pronunc|pronúnc|aumentativ|diminutiv|express|expres|sinônim|sinónim|synonym|antônim|antonym|derivad|ver também|see also|véase|voir aussi|ligações|enlaces|liens|referênc|referenc|conjug|flexã|flexi|abreviat|abréviat)/i;
+
+function wiktionarySectionLang(rawHeading, cleanedHeading) {
+  const codeMatch = rawHeading.match(/\{\{-([a-z]{2,3})-\}\}/) ||
+    rawHeading.match(/\{\{(?:lengua|langue|language)\|([a-z]{2,3})\}\}/i);
+  if (codeMatch) return codeMatch[1].toLowerCase();
+  return WIKTIONARY_LANG_NAMES[cleanedHeading.toLowerCase()] || null;
+}
+
+function parseWiktionaryWikitext(wikitext, targetLang) {
+  const meanings = [];
+  const byPos = new Map();
+  let currentPos = '';
+  let currentLang = null;
+  let skipSection = false;
+  let lastDef = null;
+
+  const addDef = (raw, isExample) => {
+    const text = cleanWikitextInline(raw);
+    if (!text) { if (!isExample) lastDef = null; return; }
+    if (isExample) {
+      if (lastDef && !lastDef.example) lastDef.example = text;
+      return;
+    }
+    if (text.length < 2) return;
+    const pos = currentPos || '';
+    if (!byPos.has(pos)) {
+      const m = { partOfSpeech: pos, definitions: [] };
+      byPos.set(pos, m);
+      meanings.push(m);
+    }
+    const arr = byPos.get(pos).definitions;
+    if (arr.some(d => d.definition === text)) { lastDef = arr[arr.length - 1]; return; }
+    if (arr.length >= 6) { lastDef = arr[arr.length - 1] || null; return; }
+    const def = { definition: text };
+    arr.push(def);
+    lastDef = def;
+  };
+
+  for (const rawLine of String(wikitext || '').split('\n')) {
+    const line = rawLine.trim();
+    const heading = line.match(/^(={1,6})\s*(.+?)\s*\1\s*$/);
+    if (heading) {
+      const rawText = heading[2];
+      const cleaned = cleanWikitextHeading(rawText);
+      const lang = wiktionarySectionLang(rawText, cleaned);
+      if (lang) {
+        currentLang = lang;
+        skipSection = false;
+        continue;
+      }
+      if (currentLang && currentLang !== targetLang) { skipSection = true; continue; }
+      if (WIKTIONARY_SKIP_RE.test(cleaned)) { skipSection = true; continue; }
+      skipSection = false;
+      if (cleaned) { currentPos = cleaned; lastDef = null; }
+      continue;
+    }
+    if (skipSection) continue;
+    if (currentLang && currentLang !== targetLang) continue;
+    let m;
+    if ((m = line.match(/^#\*\s*(.+)$/))) { addDef(m[1], true); continue; }
+    if ((m = line.match(/^#\s+(?![*:])\s*(.+)$/))) { addDef(m[1], false); continue; }
+    if ((m = line.match(/^;\s*\d+\s*(.*)$/))) { if (m[1]) addDef(m[1], false); continue; }
+  }
+  return meanings.filter(m => m.definitions.length);
+}
+
+async function fetchWiktionaryDefinitions(term, wikiLang) {
+  const title = String(term || '').trim();
+  if (!title) return null;
+  try {
+    const url = `https://${wikiLang}.wiktionary.org/w/api.php?action=parse&page=${encodeURIComponent(title)}&prop=wikitext&format=json&origin=*`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => null);
+    const wt = data?.parse?.wikitext?.['*'];
+    if (!wt) return null;
+    const meanings = parseWiktionaryWikitext(wt, wikiLang);
+    if (!meanings.length) return null;
+    return {
+      source: `Wikcionário (${wikiLang})`,
+      lang: wikiLang === 'pt' ? 'pt-BR' : wikiLang,
+      entry: { word: data.parse.title || title, phonetic: '', meanings },
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchEnglishDictionaryApi(term) {
+  try {
+    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(String(term).toLowerCase())}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (Array.isArray(data) && data[0]) return { source: 'dictionaryapi.dev', lang: 'en', entry: data[0], raw: data };
+  } catch { /* next */ }
+  return null;
+}
+
 async function fetchDictionary(term) {
-  const t = normalizeTerm(term);
+  // Strip surrounding quotes/punctuation that often come along with the
+  // selected word (e.g. “casa,”) — dictionary headwords have none of that.
+  const t = normalizeTerm(term).replace(/^[\s“”"'‘’«»()[\]{}]+|[\s“”"'‘’«»()[\]{}.,;:!?…]+$/g, '');
   if (!t) return null;
-  const langCandidates = [guessLang(t), 'en', 'pt-br', 'pt', 'es'];
-  const seen = new Set();
-  for (const lang of langCandidates) {
-    if (!lang || seen.has(lang)) continue; seen.add(lang);
+  const guessed = guessLang(t);
+  const wiki = (l) => () => fetchWiktionaryDefinitions(t, l);
+  const dictEn = () => fetchEnglishDictionaryApi(t);
+  // Primary language: the book's declared language when known (disambiguates
+  // homographs like "casa"/"hola" across languages), else a Spanish guess,
+  // else Portuguese (this app's main reading language).
+  const bookLangRaw = String(currentBookMeta.language || '').toLowerCase().split(/[-_]/)[0].trim();
+  const bookLang = ['pt', 'en', 'es', 'fr', 'de', 'it'].includes(bookLangRaw) ? bookLangRaw : '';
+  const primary = bookLang || (guessed === 'es' ? 'es' : 'pt');
+  const attempts = [];
+  const seenAttempts = new Set();
+  const addAttempt = (key, fn) => {
+    if (seenAttempts.has(key)) return;
+    seenAttempts.add(key);
+    attempts.push(fn);
+  };
+  const addWiki = (l) => addAttempt('wiki-' + l, wiki(l));
+  // dictionaryapi.dev has no usable data outside English (its pt/es/fr/...
+  // endpoints 404 even for common words), so non-English meanings come
+  // from the corresponding Wiktionary, parsed from its wikitext.
+  if (primary === 'en') {
+    addAttempt('dict-en', dictEn);
+    addWiki('en');
+  } else {
+    addWiki(primary);
+  }
+  addWiki('pt');
+  addAttempt('dict-en', dictEn);
+  addWiki('en');
+  addWiki('es');
+  addWiki('fr');
+  addWiki('de');
+  addWiki('it');
+  for (const attempt of attempts) {
     try {
-      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/${encodeURIComponent(lang)}/${encodeURIComponent(t.toLowerCase())}`);
-      if (!res.ok) continue;
-      const data = await res.json();
-      if (Array.isArray(data) && data[0]) return { source: 'dictionaryapi.dev', lang, entry: data[0], raw: data };
-    } catch { /* try next */ }
+      const result = await attempt();
+      if (result) return result;
+    } catch { /* try next source */ }
   }
   return null;
 }
@@ -871,7 +1052,7 @@ function formatDictionary(entry) {
   const word = entry.word || '';
   const phon = entry.phonetic || (entry.phonetics || []).find(p=>p.text)?.text || '';
   const meanings = (entry.meanings || []).slice(0,3).map(m => {
-    const defs = (m.definitions || []).slice(0,2).map(d => `- ${d.definition}${d.example ? `\n  Ex.: ${d.example}` : ''}`).join('\n');
+    const defs = (m.definitions || []).slice(0,4).map(d => `- ${d.definition}${d.example ? `\n  Ex.: ${d.example}` : ''}`).join('\n');
     return `${m.partOfSpeech ? `(${m.partOfSpeech})` : ''}\n${defs}`.trim();
   }).filter(Boolean).join('\n\n');
   return [word + (phon ? ` ${phon}` : ''), meanings].filter(Boolean).join('\n');
@@ -2056,8 +2237,9 @@ function syncMobileBrowserOffset() {
   document.documentElement.style.setProperty('--mobile-browser-offset', `${offset}px`);
 }
 
-function setBookMeta({ title, author, coverUrl }) {
-  currentBookMeta = { title: title || '', author: author || '', coverUrl: coverUrl || null };
+function setBookMeta({ title, author, coverUrl, language }) {
+  const langValue = Array.isArray(language) ? language[0] : language;
+  currentBookMeta = { title: title || '', author: author || '', coverUrl: coverUrl || null, language: typeof langValue === 'string' ? langValue : '' };
   dom.bookTitle.textContent = title || 'Sem título';
   dom.bookAuthor.textContent = author || 'Autor desconhecido';
   dom.tocBookTitle.textContent = title || 'Sem título';
@@ -2225,7 +2407,7 @@ async function destroyCurrentBook() {
 
 async function goHome() {
   await destroyCurrentBook();
-  currentBookMeta = { title: '', author: '', coverUrl: null };
+  currentBookMeta = { title: '', author: '', coverUrl: null, language: '' };
   dom.bookTitle.textContent = 'Nenhum livro aberto';
   dom.bookAuthor.textContent = 'Abra um arquivo de ebook para começar';
   dom.tocBookTitle.textContent = '—';
@@ -2290,6 +2472,7 @@ async function loadBookFromArrayBuffer(arrayBuffer, file) {
     title: metadata?.title || (file?.name || 'livro').replace(/\.[^.]+$/, ''),
     author: metadata?.creator || '',
     coverUrl,
+    language: metadata?.language || '',
   });
 
   // TOC
