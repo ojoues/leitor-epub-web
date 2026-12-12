@@ -1098,7 +1098,8 @@ input[type="color"]:focus-visible {
 /* Theme swatches */
 .theme-swatches {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  /* 9 themes: 3x3 grid */
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -1143,6 +1144,7 @@ input[type="color"]:focus-visible {
 .swatch-cream { background: #faf6ee; border-color: #e8dfc8; }
 .swatch-gray { background: #5a5a5a; }
 .swatch-dark { background: #2b2b2b; }
+.swatch-amoled { background: #000000; border-color: #2e2e2e; }
 .swatch-forest { background: #24322b; }
 .swatch-navy { background: #1f2a3a; }
 .swatch-custom {

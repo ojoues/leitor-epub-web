@@ -17,7 +17,7 @@ Aplicação web completa para leitura de ebooks (EPUB, MOBI, AZW, AZW3, TXT, HTM
 - Exibição de título, autor e capa (quando disponíveis nos metadados).
 
 ### Personalização de aparência (em tempo real)
-- Temas: claro, sépia, creme, cinza, escuro, floresta, noite e personalizado.
+- Temas: claro, sépia, creme, cinza, escuro, AMOLED (preto puro `#000000` para telas OLED/AMOLED, mantendo a textura de papel), floresta, noite e personalizado.
 - Cores personalizadas de texto e fundo.
 - Seleção de fonte (fontes do app/sistema + fontes importadas).
 - Tamanho da fonte (slider e campo numérico).

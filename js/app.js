@@ -19,6 +19,7 @@ const THEMES = {
   cream:  { bg: '#faf6ee', text: '#3d3528', name: 'Creme' },
   gray:   { bg: '#4a4a4a', text: '#e6e4e1', name: 'Cinza' },
   dark:   { bg: '#1e1e1e', text: '#d6d3cd', name: 'Escuro' },
+  amoled: { bg: '#000000', text: '#e8e8e8', name: 'AMOLED' },
   forest: { bg: '#1f2b24', text: '#d7e2d8', name: 'Floresta' },
   navy:   { bg: '#182231', text: '#d8e1ea', name: 'Noite' },
 };
@@ -1312,7 +1313,7 @@ function loadSettings() {
   const saved = loadJson(SETTINGS_KEY, {});
   const merged = { ...DEFAULT_SETTINGS, ...saved };
   // Validate/sanitize
-  merged.theme = ['light', 'sepia', 'cream', 'gray', 'dark', 'forest', 'navy', 'custom'].includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme;
+  merged.theme = ['light', 'sepia', 'cream', 'gray', 'dark', 'amoled', 'forest', 'navy', 'custom'].includes(merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme;
   merged.customBg = sanitizeCssColor(merged.customBg, DEFAULT_SETTINGS.customBg);
   merged.customText = sanitizeCssColor(merged.customText, DEFAULT_SETTINGS.customText);
   merged.fontFamily = typeof merged.fontFamily === 'string' && merged.fontFamily.trim() ? merged.fontFamily : DEFAULT_SETTINGS.fontFamily;
@@ -1436,6 +1437,20 @@ function applyAppChromeTheme() {
       '--app-control-bg': '#242424', '--app-control-bg-alt': '#2a2a2a',
       '--app-control-track': '#4a4a46', '--app-control-thumb-border': '#1a1a1a',
       '--app-overlay-bg': 'rgba(20,20,20,0.94)', '--app-muted-surface': '#2a2a2a',
+      '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
+    },
+    // AMOLED: true black (#000) so OLED/AMOLED pixels stay off; the paper
+    // texture is still layered over it (see paperTextureUrl/reader styles).
+    amoled: {
+      '--reader-bg': '#000000', '--app-bg': '#000000', '--app-bg-subtle': '#050505',
+      '--app-surface': '#000000', '--app-surface-2': '#0a0a0a',
+      '--app-border': '#232323', '--app-border-strong': '#3a3a3a',
+      '--app-text': '#e8e8e8', '--app-text-muted': '#a8a8a8', '--app-text-soft': '#7d7d7d',
+      '--app-accent': '#7fc5a9', '--app-accent-hover': '#98d6be', '--app-accent-pale': '#14231e',
+      '--app-danger': '#e07a6d', '--app-danger-pale': '#2a1512',
+      '--app-control-bg': '#0a0a0a', '--app-control-bg-alt': '#000000',
+      '--app-control-track': '#2e2e2e', '--app-control-thumb-border': '#0a0a0a',
+      '--app-overlay-bg': 'rgba(0,0,0,0.92)', '--app-muted-surface': '#111111',
       '--app-hover': 'rgba(255,255,255,0.06)', 'color-scheme': 'dark',
     },
     forest: {
@@ -1580,7 +1595,7 @@ function getReaderStylesheet() {
       'hyphens': 'none !important',
     },
     'a': {
-      'color': `${({ dark: '#8fd3bf', gray: '#b7e6d4', forest: '#a8d9a7', navy: '#9fcbff', sepia: '#7a6242', cream: '#8a6a3d', light: '#2f6f5e', custom: '#2f6f5e' })[settings.theme] || '#2f6f5e'} !important`,
+      'color': `${({ dark: '#8fd3bf', amoled: '#7fc5a9', gray: '#b7e6d4', forest: '#a8d9a7', navy: '#9fcbff', sepia: '#7a6242', cream: '#8a6a3d', light: '#2f6f5e', custom: '#2f6f5e' })[settings.theme] || '#2f6f5e'} !important`,
     },
     'img, svg, video': {
       'max-width': '100% !important',
@@ -1595,7 +1610,7 @@ function getReaderStylesheet() {
       'white-space': 'pre-wrap !important',
     },
     'blockquote': {
-      'border-left-color': `${['dark','gray','forest','navy'].includes(settings.theme) ? '#6a6a6a' : '#cfcac0'} !important`,
+      'border-left-color': `${['dark','amoled','gray','forest','navy'].includes(settings.theme) ? '#6a6a6a' : '#cfcac0'} !important`,
     },
     'table': {
       'max-width': '100% !important',
