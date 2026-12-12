@@ -1101,33 +1101,85 @@ async function searchInBook(term) {
 }
 
 /* Share / report / translate */
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through to the legacy fallback below */ }
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    ta.setSelectionRange(0, ta.value.length);
+    const ok = document.execCommand('copy');
+    ta.remove();
+    return !!ok;
+  } catch {
+    return false;
+  }
+}
+
+function openShareOptionsModal({ title, text }) {
+  // Site-generated fallback used only on Firefox desktop, which does not
+  // expose the Web Share API by default: system e-mail/Messages handlers
+  // (mailto:/sms: open the default apps), WhatsApp, or copying the text.
+  const mailtoUrl = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+  const smsUrl = `sms:?&body=${encodeURIComponent(text)}`;
+  const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  openModal({
+    title: 'Compartilhar trecho',
+    bodyHtml: `
+      <div class="modal-quote">${escapeHtml(text)}</div>
+      <p class="field-hint">O Firefox desktop não oferece a folha de compartilhamento do sistema. Escolha uma opção para enviar o trecho:</p>`,
+    actions: [
+      { label: 'E-mail do sistema', className: 'btn-primary', onClick: () => { closeModal(); window.location.href = mailtoUrl; } },
+      { label: 'Mensagens do sistema', className: 'btn-secondary', onClick: () => { closeModal(); window.location.href = smsUrl; } },
+      { label: 'WhatsApp', className: 'btn-secondary', onClick: () => { closeModal(); window.open(whatsappUrl, '_blank', 'noopener,noreferrer'); } },
+      {
+        label: 'Copiar texto',
+        className: 'btn-secondary',
+        onClick: async () => {
+          closeModal();
+          if (await copyTextToClipboard(text)) showToast('Trecho copiado para a área de transferência.', 'success');
+          else showToast('Não foi possível copiar o trecho.', 'error');
+        },
+      },
+      { label: 'Cancelar', className: 'btn-secondary', onClick: () => closeModal() },
+    ],
+  });
+}
+
 async function shareSelection() {
   const sel = getSelectionContext();
   if (!sel?.text) { showToast('Selecione um trecho para compartilhar.', 'error'); return; }
   const title = currentBookMeta.title || 'Trecho do livro';
-  const author = currentBookMeta.author ? ` (${currentBookMeta.author})` : '';
-  const text = `"${sel.text}"\n\n— ${title}${author}`;
-  // Only title (book name) + text (the selected excerpt, followed by the
-  // book name/author inside the text itself). Do not add a url field: many
-  // share targets prioritize the URL and drop the text, which would send
-  // only the link to this site instead of the excerpt from the book.
+  // Shared text format: "<selected excerpt> - <book name>". Only title
+  // (book name) + this text are sent. Do not add a url field: many share
+  // targets prioritize the URL and drop the text, which would send only
+  // the link to this site instead of the excerpt from the book.
+  const text = `${sel.text} - ${title}`;
   const shareData = { title, text };
+
+  // Firefox desktop does not expose the Web Share API by default, so there
+  // use the site-generated sharing options instead of the native sheet.
+  const userAgent = navigator.userAgent || '';
+  const isFirefoxDesktop = /\bFirefox\//.test(userAgent) && !/Android/.test(userAgent);
+  if (isFirefoxDesktop) {
+    openShareOptionsModal({ title, text });
+    return;
+  }
 
   // Invoke the operating system's native share sheet (Web Share API), which
   // offers every installed app that accepts shared text/URLs. This must be
   // called synchronously from the click handler (transient activation).
   if (typeof navigator.share !== 'function') {
-    // Firefox on desktop ships the Web Share API behind the
-    // dom.webshare.enabled preference (Android has it by default), so tell
-    // Firefox desktop users exactly how to switch the native sheet on.
-    const isFirefoxDesktop = /\bFirefox\//.test(navigator.userAgent || '') && !/Android/.test(navigator.userAgent || '');
-    showToast(
-      isFirefoxDesktop
-        ? 'No Firefox desktop, ative dom.webshare.enabled=true em about:config (reinicie o Firefox) para usar a folha de compartilhamento do sistema.'
-        : 'Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.',
-      'error',
-      8000
-    );
+    showToast('Este navegador não oferece a folha de compartilhamento do sistema. Use Chrome, Edge ou Safari atualizados.', 'error', 5000);
     return;
   }
   let canShare = true;
